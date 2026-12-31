@@ -164,7 +164,26 @@
         </div>
 
         <div id="tab-dictionary" class="tab-content">
-            <div class="card">
+            <div class="mode-selector" style="margin-bottom:12px;">
+                <button class="mode-btn active" id="v-dict" onclick="setDictView('dict')">📚 המילון</button>
+                <button class="mode-btn" id="v-known" onclick="setDictView('known')">✅ מילים שאני מכיר</button>
+            </div>
+
+            <div id="bulkBar" class="card" style="display:none; padding:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <strong id="bulkCount" style="font-size:14px;">נבחרו 0</strong>
+                    <div style="display:flex; gap:12px; align-items:center;">
+                        <span id="bulkSelectAll" onclick="toggleSelectAll()" style="font-size:12px; color:var(--primary); cursor:pointer;">בחר הכל</span>
+                        <span onclick="exitSelectMode()" style="font-size:12px; color:#888; cursor:pointer;">סיום</span>
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button id="bulkAction1" onclick="bulkApply('move')" style="background:var(--secondary); color:#202124; font-size:13px; margin:0; padding:10px 6px;">העבר למילים שאני מכיר</button>
+                    <button id="bulkAction2" onclick="bulkApply('delete')" style="background:var(--error); font-size:13px; margin:0; padding:10px 6px;">מחק</button>
+                </div>
+            </div>
+
+            <div class="card" id="quickAddCard">
                 <h3>הוספה מהירה</h3>
                 <div style="display:flex; gap:10px;">
                     <input type="text" id="wordInput" placeholder="מילה באנגלית..." onkeypress="if(event.key === 'Enter') translateNewWord()">
@@ -182,7 +201,7 @@
                 </div>
             </div>
 
-            <div class="card">
+            <div class="card" id="catCard">
                 <h3>ניהול קטגוריות</h3>
                 <div style="display:flex; gap:5px;">
                     <input type="text" id="newCatInput" placeholder="קטגוריה חדשה..." style="margin:0;">
@@ -191,9 +210,12 @@
                 <div id="categoryList" style="margin-top:10px; display:flex; flex-wrap:wrap; gap:5px;"></div>
             </div>
 
-            <div class="card">
+            <div class="card" id="dictListCard">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                    <h3 id="dictTitle" style="margin:0;">המילון</h3>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <h3 id="dictTitle" style="margin:0;">המילון</h3>
+                        <span id="dictSelectBtn" onclick="toggleSelectMode()" style="font-size:12px; color:var(--primary); cursor:pointer; white-space:nowrap;">בחירה</span>
+                    </div>
                     <div class="dict-controls">
                         <select id="sortSelect" onchange="changeSort(this.value)" class="sort-select" title="סדר מיון">
                             <option value="abc">🔤 A-Z</option>
@@ -205,18 +227,20 @@
                 <div id="fullWordList" style="margin-top:5px;"></div>
             </div>
 
-            <div class="card">
+            <div class="card" id="knownCard" style="display:none;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                    <h3 style="margin:0;">מילים שאני מכיר <span id="knownCount" style="font-size:13px; color:#888; font-weight:normal;"></span></h3>
-                    <span id="knownToggleBtn" onclick="toggleKnownList()" style="color:var(--primary); cursor:pointer; font-size:12px;">הצג ▾</span>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <h3 style="margin:0;">מילים שאני מכיר <span id="knownCount" style="font-size:13px; color:#888; font-weight:normal;"></span></h3>
+                        <span id="knownSelectBtn" onclick="toggleSelectMode()" style="font-size:12px; color:var(--primary); cursor:pointer; white-space:nowrap;">בחירה</span>
+                    </div>
                 </div>
                 <input type="text" id="knownInput" placeholder="מילה באנגלית..." onkeypress="if(event.key === 'Enter') addKnownWord()">
                 <div style="display:flex; gap:5px; align-items:center;">
                     <input type="text" id="knownHeInput" placeholder="תרגום (לא חובה)" style="margin:0;" onkeypress="if(event.key === 'Enter') addKnownWord()">
                     <button onclick="addKnownWord()" style="width:auto; padding:0 16px; margin:0;">+</button>
                 </div>
-                <p style="font-size:11px; color:#888; margin:8px 0 0 0;">מילים ברשימה הזו לא מופיעות בתרגול. אפשר להוסיף כאן ישירות, או להעביר לכאן מילה מהמילון בכפתור ✅ במסך המחיקה.</p>
-                <div id="knownList" style="margin-top:10px; max-height:320px; overflow-y:auto; display:none;"></div>
+                <p style="font-size:11px; color:#888; margin:8px 0 0 0;">מילים ברשימה הזו לא מופיעות בתרגול. אפשר להוסיף כאן ישירות, או להעביר לכאן מילים מהמילון (במחיקה או בסימון כמה מילים).</p>
+                <div id="knownList" style="margin-top:10px; max-height:62vh; overflow-y:auto;"></div>
             </div>
         </div>
 
@@ -622,7 +646,8 @@
             
             if (t === 'dictionary') { 
                 document.getElementById('sortSelect').value = db.sortOrder || 'abc';
-                renderFullList(); renderCategories(); renderKnownList(); setTimeout(() => document.getElementById('wordInput').focus(), 100); 
+                renderCategories(); renderKnownList(); setDictView(dictView);
+                if (dictView === 'dict') setTimeout(() => document.getElementById('wordInput').focus(), 100);
             }
             if (t === 'practice') { updateQuizSources(); setupQuiz(); }
         }
@@ -740,7 +765,8 @@
             else displayPool.sort((a, b) => a.en.localeCompare(b.en));
 
             document.getElementById('dictTitle').innerText = (currentFilter === 'all' || !db.categories[currentFilter]) ? `מילון (${displayPool.length})` : `${db.categories[currentFilter].name} (${displayPool.length})`;
-            
+            if (selMode && dictView === 'dict') updateBulkBar();
+
             const fragment = document.createDocumentFragment();
             displayPool.forEach(w => {
                 const div = document.createElement('div');
@@ -750,18 +776,24 @@
                 const total = success + fail;
                 const ratio = total === 0 ? 0 : Math.round((success / total) * 100);
                 const statClass = ratio > 70 ? 'stat-good' : (ratio < 40 && total > 0 ? 'stat-bad' : '');
-                const speakerHtml = db.showSpeaker ? `<span class="speaker" onclick="speakText('${w.en}')">🔊</span>` : '';
+                const speakerHtml = db.showSpeaker ? `<span class="speaker" data-en="${String(w.en).replace(/"/g, '&quot;')}" onclick="event.stopPropagation(); speakText(this.dataset.en)">🔊</span>` : '';
+                const actionsHtml = selMode
+                    ? `<span style="width:22px; height:22px; border:2px solid var(--primary); border-radius:6px; display:inline-block; box-sizing:border-box; ${selSet.has(w.id) ? 'background:var(--primary);' : ''}"></span>`
+                    : `<button class="icon-btn" onclick="openCatModal(${w.id})">📂</button>
+                       <button class="icon-btn" onclick="openEdit(${w.id})">✏️</button>
+                       <button class="icon-btn" style="color:var(--error);" onclick="openDeleteDialog(${w.id})">✖</button>`;
 
                 div.innerHTML = `
                     <div style="flex:1">
                         <div>${speakerHtml} <strong>${w.en}</strong> ${total > 0 ? `<span class="stat-badge ${statClass}">(${success}/${total}) ${ratio}%</span>` : ''}</div>
                         <div class="he-chips">${w.he.map(h => `<span class="chip" style="cursor:default; font-size:11px; padding:2px 8px;">${h}</span>`).join('')}</div>
                     </div>
-                    <div style="display:flex; gap:5px;">
-                        <button class="icon-btn" onclick="openCatModal(${w.id})">📂</button>
-                        <button class="icon-btn" onclick="openEdit(${w.id})">✏️</button>
-                        <button class="icon-btn" style="color:var(--error);" onclick="openDeleteDialog(${w.id})">✖</button>
-                    </div>`;
+                    <div style="display:flex; gap:5px; align-items:center;">${actionsHtml}</div>`;
+                if (selMode) {
+                    if (selSet.has(w.id)) div.style.background = 'rgba(26,115,232,0.08)';
+                    div.style.cursor = 'pointer';
+                    div.onclick = () => toggleSel(w.id);
+                }
                 fragment.appendChild(div);
             });
             listDiv.appendChild(fragment);
@@ -940,7 +972,7 @@
                 btnCat.onclick = () => { db.categories[currentFilter].wordIds = db.categories[currentFilter].wordIds.filter(wid => wid !== id); save(); closeDeleteModal(); renderFullList(); };
             } else { btnCat.style.display = 'none'; }
             document.getElementById('btnMoveToKnown').onclick = () => moveToKnown(id);
-            document.getElementById('btnDeleteGlobal').onclick = () => { db.words = db.words.filter(w => w.id !== id); db.categories.forEach(c => c.wordIds = c.wordIds.filter(wid => wid !== id)); save(); closeDeleteModal(); renderFullList(); };
+            document.getElementById('btnDeleteGlobal').onclick = () => { deleteWordCore(id); if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all'; save(); closeDeleteModal(); renderCategories(); renderFullList(); updateQuizSources(); };
         }
         function closeDeleteModal() { document.getElementById('deleteModal').style.display = 'none'; }
 
@@ -956,14 +988,128 @@
         function closeCatModal() { document.getElementById('catModal').style.display = 'none'; renderFullList(); }
 
         // ============ מילים שאני מכיר (Known words) ============
-        let knownListOpen = false;
+        let dictView = 'dict';
+        let selMode = false;
+        let selSet = new Set();
 
         function normalizeEn(s) { return (s || '').trim().toLowerCase(); }
 
-        function toggleKnownList() {
-            knownListOpen = !knownListOpen;
-            document.getElementById('knownList').style.display = knownListOpen ? 'block' : 'none';
-            document.getElementById('knownToggleBtn').innerText = knownListOpen ? 'הסתר ▴' : 'הצג ▾';
+        function setDictView(v) {
+            dictView = v;
+            exitSelectMode(true);
+            const isDict = v === 'dict';
+            document.getElementById('quickAddCard').style.display = isDict ? 'block' : 'none';
+            document.getElementById('catCard').style.display = isDict ? 'block' : 'none';
+            document.getElementById('dictListCard').style.display = isDict ? 'block' : 'none';
+            document.getElementById('knownCard').style.display = isDict ? 'none' : 'block';
+            document.getElementById('v-dict').classList.toggle('active', isDict);
+            document.getElementById('v-known').classList.toggle('active', !isDict);
+            if (isDict) { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function toggleSelectMode() {
+            selMode = !selMode;
+            selSet.clear();
+            updateBulkBar();
+            if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function exitSelectMode(silent) {
+            selMode = false;
+            selSet.clear();
+            updateBulkBar();
+            if (!silent) {
+                if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+            }
+        }
+
+        function updateBulkBar() {
+            const bar = document.getElementById('bulkBar');
+            if (!bar) return;
+            bar.style.display = selMode ? 'block' : 'none';
+            const btn1 = document.getElementById('bulkAction1');
+            const btn2 = document.getElementById('bulkAction2');
+            if (dictView === 'dict') {
+                btn1.innerText = 'העבר למילים שאני מכיר';
+                btn1.style.background = 'var(--secondary)';
+                btn1.style.color = '#202124';
+                btn2.innerText = 'מחק מהמילון';
+            } else {
+                btn1.innerText = 'החזר למילון';
+                btn1.style.background = 'var(--primary)';
+                btn1.style.color = '#fff';
+                btn2.innerText = 'מחק מהרשימה';
+            }
+            document.getElementById('bulkCount').innerText = 'נבחרו ' + selSet.size;
+            const dbBtn = document.getElementById('dictSelectBtn');
+            const knBtn = document.getElementById('knownSelectBtn');
+            if (dbBtn) dbBtn.innerText = (selMode && dictView === 'dict') ? 'סיום' : 'בחירה';
+            if (knBtn) knBtn.innerText = (selMode && dictView === 'known') ? 'סיום' : 'בחירה';
+            const btnA = document.getElementById('bulkSelectAll');
+            const all = selMode ? currentSelectableIds() : [];
+            btnA.innerText = (all.length && selSet.size >= all.length) ? 'בטל בחירה' : 'בחר הכל';
+        }
+
+        function currentSelectableIds() {
+            if (dictView === 'dict') {
+                const term = (document.getElementById('searchDict').value || '').toLowerCase();
+                let pool = (currentFilter === 'all' || !db.categories[currentFilter]) ? db.words : db.words.filter(w => db.categories[currentFilter].wordIds.includes(w.id));
+                if (term) pool = pool.filter(w => w.en.toLowerCase().includes(term) || w.he.some(h => h.includes(term)));
+                return pool.map(w => w.id);
+            }
+            return (db.known || []).map(k => k.id);
+        }
+
+        function toggleSel(id) {
+            if (selSet.has(id)) selSet.delete(id); else selSet.add(id);
+            updateBulkBar();
+            if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function toggleSelectAll() {
+            const all = currentSelectableIds();
+            if (selSet.size >= all.length && all.length) selSet.clear();
+            else all.forEach(id => selSet.add(id));
+            updateBulkBar();
+            if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function bulkApply(kind) {
+            const ids = Array.from(selSet);
+            if (!ids.length) { alert('לא נבחרו מילים.'); return; }
+            if (dictView === 'dict') {
+                if (kind === 'move') {
+                    if (!confirm('להעביר ' + ids.length + ' מילים לרשימת המילים שאני מכיר?')) return;
+                    ids.forEach(id => moveWordToKnownCore(id));
+                } else {
+                    if (!confirm('למחוק ' + ids.length + ' מילים מהמילון?')) return;
+                    ids.forEach(id => deleteWordCore(id));
+                }
+                if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all';
+                save();
+                renderCategories();
+                updateQuizSources();
+                if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
+                exitSelectMode(true);
+                renderFullList();
+                renderKnownList();
+            } else {
+                let restored = [];
+                if (kind === 'move') {
+                    if (!confirm('להחזיר ' + ids.length + ' מילים למילון?')) return;
+                    ids.forEach(id => { const nw = returnKnownCore(id); if (nw) restored.push(nw); });
+                } else {
+                    if (!confirm('למחוק ' + ids.length + ' מילים מרשימת המילים שאני מכיר?')) return;
+                    ids.forEach(id => deleteKnownCore(id));
+                }
+                save();
+                updateQuizSources();
+                exitSelectMode(true);
+                renderKnownList();
+                renderFullList();
+                const noHe = restored.filter(w => !w.he.length).length;
+                if (noHe) alert(noHe + ' מילים חזרו למילון בלי תרגום. אפשר להשלים אותן בעריכה.');
+            }
         }
 
         function renderKnownList() {
@@ -971,6 +1117,7 @@
             if (!listDiv) return;
             if (!db.known) db.known = [];
             document.getElementById('knownCount').innerText = `(${db.known.length})`;
+            if (selMode && dictView === 'known') updateBulkBar();
             listDiv.innerHTML = '';
             if (!db.known.length) {
                 listDiv.innerHTML = '<div style="font-size:12px; color:#888; text-align:center; padding:10px;">הרשימה ריקה</div>';
@@ -981,6 +1128,12 @@
             sorted.forEach(w => {
                 const div = document.createElement('div');
                 div.className = 'word-item';
+                if (selMode) {
+                    const picked = selSet.has(w.id);
+                    div.style.cursor = 'pointer';
+                    if (picked) div.style.background = 'rgba(26,115,232,0.08)';
+                    div.onclick = () => toggleSel(w.id);
+                }
                 const info = document.createElement('div');
                 info.style.flex = '1';
                 const title = document.createElement('div');
@@ -988,7 +1141,7 @@
                     const spk = document.createElement('span');
                     spk.className = 'speaker';
                     spk.textContent = '🔊';
-                    spk.onclick = () => speakText(w.en);
+                    spk.onclick = (ev) => { ev.stopPropagation(); speakText(w.en); };
                     title.appendChild(spk);
                     title.appendChild(document.createTextNode(' '));
                 }
@@ -1009,7 +1162,17 @@
                     info.appendChild(chips);
                 }
                 const actions = document.createElement('div');
-                actions.style.cssText = 'display:flex; gap:5px;';
+                actions.style.cssText = 'display:flex; gap:5px; align-items:center;';
+                if (selMode) {
+                    const box = document.createElement('span');
+                    box.style.cssText = 'width:22px; height:22px; border:2px solid var(--primary); border-radius:6px; display:inline-block; box-sizing:border-box;';
+                    if (selSet.has(w.id)) box.style.background = 'var(--primary)';
+                    actions.appendChild(box);
+                    div.appendChild(info);
+                    div.appendChild(actions);
+                    fragment.appendChild(div);
+                    return;
+                }
                 const backBtn = document.createElement('button');
                 backBtn.className = 'icon-btn';
                 backBtn.title = 'החזר למילון';
@@ -1050,24 +1213,46 @@
             db.known.push({ id: Date.now(), en: en, he: he, addedAt: Date.now() });
             save();
             enInput.value = ''; heInput.value = '';
-            if (!knownListOpen) toggleKnownList();
             renderKnownList();
             enInput.focus();
         }
 
-        function moveToKnown(id) {
-            const w = db.words.find(w => w.id === id);
-            if (!w) return;
+        function moveWordToKnownCore(id) {
+            const w = db.words.find(x => x.id === id);
+            if (!w) return false;
             if (!db.known) db.known = [];
             if (!db.known.some(k => normalizeEn(k.en) === normalizeEn(w.en))) {
                 db.known.push({ id: w.id, en: w.en, he: w.he || [], success: w.success || 0, fail: w.fail || 0, addedAt: Date.now() });
             }
             db.words = db.words.filter(x => x.id !== id);
             db.categories.forEach(c => c.wordIds = c.wordIds.filter(wid => wid !== id));
+            return true;
+        }
+
+        function deleteWordCore(id) {
+            db.words = db.words.filter(x => x.id !== id);
+            db.categories.forEach(c => c.wordIds = c.wordIds.filter(wid => wid !== id));
+        }
+
+        function returnKnownCore(id) {
+            if (!db.known) db.known = [];
+            const k = db.known.find(x => x.id === id);
+            if (!k) return null;
+            db.known = db.known.filter(x => x.id !== id);
+            const newWord = { id: Date.now() + Math.floor(Math.random() * 1000), en: k.en, he: k.he || [], success: k.success || 0, fail: k.fail || 0 };
+            db.words.push(newWord);
+            return newWord;
+        }
+
+        function deleteKnownCore(id) {
+            db.known = (db.known || []).filter(x => x.id !== id);
+        }
+
+        function moveToKnown(id) {
+            if (!moveWordToKnownCore(id)) return;
             if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all';
             save();
             closeDeleteModal();
-            if (!knownListOpen) toggleKnownList();
             renderCategories();
             renderFullList();
             updateQuizSources();
@@ -1076,12 +1261,8 @@
         }
 
         function returnToDictionary(id) {
-            if (!db.known) db.known = [];
-            const k = db.known.find(x => x.id === id);
-            if (!k) return;
-            db.known = db.known.filter(x => x.id !== id);
-            const newWord = { id: Date.now(), en: k.en, he: k.he || [], success: k.success || 0, fail: k.fail || 0 };
-            db.words.push(newWord);
+            const newWord = returnKnownCore(id);
+            if (!newWord) return;
             save();
             renderKnownList();
             renderFullList();
@@ -1094,7 +1275,7 @@
             const k = (db.known || []).find(x => x.id === id);
             if (!k) return;
             if (!confirm(`למחוק את "${k.en}" מהרשימה?`)) return;
-            db.known = db.known.filter(x => x.id !== id);
+            deleteKnownCore(id);
             save();
             renderKnownList();
         }
@@ -1380,14 +1561,24 @@
             // Phase 1: one request per 25 words, gives every word its main translation
             const CHUNK = 25;
             let done = 0;
+            let deadChunks = 0;
             for (let i = 0; i < queue.length; i += CHUNK) {
                 if (movieCancel || myRun !== movieRunId) break;
                 const chunk = queue.slice(i, i + CHUNK);
                 const got = await fetchBatchTranslations(chunk.map(w => w.en));
+                let hits = 0;
                 chunk.forEach((w, k) => {
                     const t = got[k];
-                    if (t && t !== w.en) results.set(w.en, [t]);
+                    if (t && t !== w.en) { results.set(w.en, [t]); hits++; }
                 });
+                deadChunks = hits ? 0 : deadChunks + 1;
+                if (deadChunks >= 2) {
+                    moviePhase = 0;
+                    document.getElementById('movieProgressCard').style.display = 'none';
+                    document.getElementById('movieSummaryCard').style.display = 'block';
+                    alert('התרגום לא זמין כרגע: גוגל לא מחזיר תרגומים מהמכשיר הזה (בדרך כלל בגלל יותר מדי בקשות בזמן קצר). לא נוצר מקור. נסה שוב בעוד כמה דקות.');
+                    return;
+                }
                 done += chunk.length;
                 setMovieProgress(done, queue.length, 'מתרגם');
             }
@@ -1407,26 +1598,37 @@
                 document.getElementById('movieCancelBtn').innerText = 'סיים ושמור מה שתורגם';
                 let rIdx = 0;
                 let rDone = 0;
+                let rFails = 0;
+                let rTries = 0;
                 async function enrichWorker() {
                     while (rIdx < need.length && !movieCancel && myRun === movieRunId) {
                         const w = need[rIdx++];
                         const he = await fetchMovieTranslations(w.en);
-                        if (he.length) results.set(w.en, he);
+                        rTries++;
+                        if (he.length) { results.set(w.en, he); } else { rFails++; }
                         rDone++;
                         setMovieProgress(rDone, need.length, 'משלים תרגום שני');
+                        await new Promise(r => setTimeout(r, 140));
+                        if (rTries >= 20 && rFails / rTries > 0.7) { movieCancel = true; }
                     }
                 }
-                await Promise.all(Array.from({ length: 4 }, enrichWorker));
+                await Promise.all(Array.from({ length: 3 }, enrichWorker));
             }
             if (myRun !== movieRunId) return;
             movieCancel = false;
             moviePhase = 0;
 
-            const newIds = [];
             let untranslated = 0;
+            queue.forEach(w => { if (!(results.get(w.en) || []).length) untranslated++; });
+            if (queue.length && untranslated / queue.length > 0.5) {
+                document.getElementById('movieProgressCard').style.display = 'none';
+                document.getElementById('movieSummaryCard').style.display = 'block';
+                alert('רוב המילים לא קיבלו תרגום (גוגל לא החזיר תרגומים מהמכשיר הזה כרגע). לא נוצר מקור. נסה שוב בעוד כמה דקות.');
+                return;
+            }
+            const newIds = [];
             queue.forEach(w => {
                 const he = results.get(w.en) || [];
-                if (!he.length) untranslated++;
                 const id = Date.now() + (newIds.length + 1);
                 db.words.push({ id: id, en: w.en, he: he, success: 0, fail: 0, movie: name });
                 newIds.push(id);
