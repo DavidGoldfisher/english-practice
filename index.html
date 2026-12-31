@@ -220,6 +220,51 @@
             </div>
         </div>
 
+        <div id="tab-movie" class="tab-content">
+            <div class="card">
+                <h3 style="margin-top:0;">מילון מתוך סרט 🎬</h3>
+                <p style="font-size:12px; color:#888; margin-top:0;">טוען קובץ כתוביות באנגלית, עובר על כל המילים, ובונה מקור תרגול עם המילים שאתה לא מכיר ועד שני תרגומים לכל מילה.</p>
+                <input type="file" id="subFileInput" accept=".srt,.vtt,.ass,.ssa,.sub,.txt,.mp4,.mkv,.avi,.mov,.m4v,.webm,video/*" style="display:none" onchange="handleSubtitleFile(event)">
+                <button onclick="document.getElementById('subFileInput').click()">📂 בחר קובץ כתוביות</button>
+                <p style="font-size:11px; color:#888; margin-top:8px;">קבצי כתוביות: srt, vtt, ass, ssa, sub, txt. קובץ סרט (mp4/mkv) אי אפשר לקרוא בדפדפן, צריך להוציא ממנו את הכתוביות.</p>
+                <div id="movieFileInfo" style="font-size:12px; margin-top:6px; line-height:1.6;"></div>
+            </div>
+
+            <div id="movieSummaryCard" class="card" style="display:none;">
+                <h3 style="margin-top:0;">מה נמצא בקובץ</h3>
+                <label style="font-size:12px;">שם המקור</label>
+                <input type="text" id="movieSourceName">
+                <div id="movieStats" style="font-size:13px; line-height:1.9; margin:10px 0;"></div>
+                <div class="setting-row" style="margin-bottom:10px;">
+                    <label for="movieMinCount">הצג מילים שמופיעות לפחות (מס' פעמים)</label>
+                    <input type="number" id="movieMinCount" min="1" max="20" value="1" onchange="renderMoviePreview()" style="width:60px;">
+                </div>
+                <div class="setting-row" style="margin-bottom:10px;">
+                    <label for="movieSkipNames">התעלם משמות פרטיים (מילים שמופיעות תמיד באות גדולה)</label>
+                    <input type="checkbox" id="movieSkipNames" checked onchange="renderMoviePreview()">
+                </div>
+                <div style="font-size:12px; color:#888; margin-bottom:6px;">תצוגה מקדימה של המילים הנפוצות:</div>
+                <div id="moviePreview" class="he-chips" style="max-height:190px; overflow-y:auto;"></div>
+                <button id="movieCreateBtn" onclick="createMovieDictionary()" style="margin-top:14px;">צור מילון לסרט</button>
+                <button onclick="resetMovieFlow()" style="background:var(--border); color:var(--text); margin-top:8px;">ביטול</button>
+            </div>
+
+            <div id="movieProgressCard" class="card" style="display:none;">
+                <h3 style="margin-top:0;">מתרגם את המילים...</h3>
+                <div style="background:var(--bg); border-radius:8px; height:14px; overflow:hidden; margin:10px 0;">
+                    <div id="movieProgressBar" style="background:var(--secondary); height:100%; width:0%; transition:width 0.2s;"></div>
+                </div>
+                <p id="movieProgressText" style="font-size:13px; text-align:center; margin:0;">מתחיל...</p>
+                <button id="movieCancelBtn" onclick="cancelMovieRun()" style="background:var(--border); color:var(--text); margin-top:12px;">ביטול</button>
+            </div>
+
+            <div id="movieResultCard" class="card" style="display:none;">
+                <h3 style="margin-top:0;">מוכן ✅</h3>
+                <p id="movieResultText" style="font-size:14px; line-height:1.7;"></p>
+                <button onclick="goToMovieSource()">פתח את המקור במילון</button>
+            </div>
+        </div>
+
         <div id="tab-settings" class="tab-content">
             <div class="card">
                 <h3 style="margin-top: 0;">חשבון וסנכרון בענן ☁️</h3>
@@ -278,9 +323,10 @@
     </div>
 
     <div class="nav-bar">
-        <div class="nav-item active" onclick="showTab('practice', this)">🎓 תרגול</div>
-        <div class="nav-item" onclick="showTab('dictionary', this)">📚 מילון</div>
-        <div class="nav-item" onclick="showTab('settings', this)">⚙️ הגדרות</div>
+        <div class="nav-item active" id="nav-practice" onclick="showTab('practice', this)">🎓 תרגול</div>
+        <div class="nav-item" id="nav-dictionary" onclick="showTab('dictionary', this)">📚 מילון</div>
+        <div class="nav-item" id="nav-movie" onclick="showTab('movie', this)">🎬 סרט</div>
+        <div class="nav-item" id="nav-settings" onclick="showTab('settings', this)">⚙️ הגדרות</div>
     </div>
 
     <div id="historyModal" class="modal">
@@ -1093,6 +1139,328 @@
         function resetAllStats() { if (confirm("לאפס סטטיסטיקה לכל המילים?")) { db.words.forEach(w => { w.success = 0; w.fail = 0; }); save(); renderFullList(); alert("הסטטיסטיקה אופסה."); } }
         function clearAllData() { if (confirm("למחוק הכל?")) { localStorage.clear(); if (currentUser && firestore) { firestore.collection("users").doc(currentUser.uid).delete(); } location.reload(); } }
         function setQuizMode(m) { quizMode = m; document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.id === 'm-'+m)); setupQuiz(); }
+
+        // ============ מילון מתוך סרט (movie dictionary from subtitles) ============
+        let movieParsed = null;
+        let movieCancel = false;
+        let moviePhase = 0;
+        let movieRunId = 0;
+        let movieLastCatIndex = null;
+
+        const STOPWORDS = new Set(("a about above after again against all am an and any are aren't as at be because been before being below between both but by can can't cannot could couldn't did didn't do does doesn't doing don't down during each few for from further had hadn't has hasn't have haven't having he he'd he'll he's her here here's hers herself him himself his how how's i i'd i'll i'm i've if in into is isn't it it's its itself let's me more most mustn't my myself no nor not of off on once only or other ought our ours ourselves out over own same shan't she she'd she'll she's should shouldn't so some such than that that's the their theirs them themselves then there there's these they they'd they'll they're they've this those through to too under until up very was wasn't we we'd we'll we're we've were weren't what what's when when's where where's which while who who's whom why why's with won't would wouldn't you you'd you'll you're you've your yours yourself yourselves gonna wanna gotta kinda sorta ain't yeah yep nope okay ok oh ah uh um hey hi hello please thanks thank sorry").split(/\s+/));
+
+        function handleSubtitleFile(e) {
+            const file = e.target.files && e.target.files[0];
+            e.target.value = '';
+            if (!file) return;
+            const name = file.name || '';
+            const ext = (name.split('.').pop() || '').toLowerCase();
+            const info = document.getElementById('movieFileInfo');
+            const videoExt = ['mp4', 'mkv', 'avi', 'mov', 'm4v', 'webm', 'wmv', 'flv', 'mpg', 'mpeg'];
+            if (videoExt.indexOf(ext) !== -1 || (file.type || '').indexOf('video/') === 0) {
+                info.innerHTML = '<span style="color:var(--error);">זה קובץ וידאו. הדפדפן לא יודע לחלץ ממנו כתוביות, ולכן אי אפשר לקרוא את המילים מתוכו. צריך קובץ כתוביות באנגלית של אותו סרט (srt או vtt).</span>';
+                document.getElementById('movieSummaryCard').style.display = 'none';
+                return;
+            }
+            info.innerText = 'קורא את ' + name + '...';
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                let text = '';
+                try { text = new TextDecoder('utf-8').decode(ev.target.result); } catch (err) { text = ''; }
+                if (!text || (text.match(/\uFFFD/g) || []).length > 20) {
+                    try { text = new TextDecoder('windows-1252').decode(ev.target.result); } catch (err) {}
+                }
+                finishSubtitleParsing(name, ext, text || '');
+            };
+            reader.onerror = () => { info.innerHTML = '<span style="color:var(--error);">לא הצלחתי לקרוא את הקובץ.</span>'; };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function extractSubtitleText(text, ext) {
+            const t = (text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+            const lines = t.split('\n');
+            const kept = [];
+            if (ext === 'ass' || ext === 'ssa') {
+                lines.forEach(l => {
+                    const m = l.match(/^\s*Dialogue:\s*(.*)$/i);
+                    if (m) {
+                        const parts = m[1].split(',');
+                        kept.push(parts.slice(9).join(','));
+                    }
+                });
+            } else if (ext === 'sub') {
+                lines.forEach(l => {
+                    const m = l.match(/^\s*\{[^}]*\}\{[^}]*\}(.*)$/);
+                    if (m) kept.push(m[1].replace(/\|/g, ' '));
+                });
+            } else {
+                lines.forEach(l => {
+                    const s = l.trim();
+                    if (!s) return;
+                    if (/^\d+$/.test(s)) return;
+                    if (s.indexOf('-->') !== -1) return;
+                    if (/^WEBVTT/i.test(s)) return;
+                    if (/^NOTE\b/i.test(s)) return;
+                    if (/^(align|position|line|size|region|vertical):/i.test(s)) return;
+                    kept.push(s.replace(/^[-\u2013\u2014]+\s*/, '').replace(/^[A-Z][A-Z0-9 .'\-]{1,18}:\s+/, ''));
+                });
+            }
+            return kept.join(' ')
+                .replace(/\{[^}]*\}/g, ' ')
+                .replace(/<[^>]*>/g, ' ')
+                .replace(/\[[^\]]*\]/g, ' ')
+                .replace(/&nbsp;/gi, ' ')
+                .replace(/&amp;/gi, '&')
+                .replace(/&lt;/gi, '<')
+                .replace(/&gt;/gi, '>')
+                .replace(/&#39;/gi, "'")
+                .replace(/&quot;/gi, '"')
+                .replace(/\u266a/g, ' ');
+        }
+
+        function analyzeSubtitleWords(text) {
+            const counts = new Map();
+            const tokens = (text || '').replace(/[\u2019\u2018\u0060]/g, "'").split(/[^A-Za-z']+/);
+            tokens.forEach(tok => {
+                const w = tok.replace(/^'+|'+$/g, '');
+                if (w.length < 2 || w.length > 28) return;
+                const lw = w.toLowerCase();
+                if (STOPWORDS.has(lw)) return;
+                if (/^(.)\1{2,}$/.test(lw)) return;
+                const rec = counts.get(lw) || { count: 0, lower: 0 };
+                rec.count++;
+                if (w === lw) rec.lower++;
+                counts.set(lw, rec);
+            });
+            return counts;
+        }
+
+        function finishSubtitleParsing(fileName, ext, text) {
+            const body = extractSubtitleText(text, ext);
+            const counts = analyzeSubtitleWords(body);
+            const info = document.getElementById('movieFileInfo');
+            if (!counts.size) {
+                info.innerHTML = '<span style="color:var(--error);">לא נמצאו מילים בקובץ. ודא שזה קובץ כתוביות באנגלית (srt / vtt / ass / txt).</span>';
+                document.getElementById('movieSummaryCard').style.display = 'none';
+                return;
+            }
+            movieParsed = { fileName: fileName, ext: ext, counts: counts };
+            info.innerText = 'נטען: ' + fileName;
+            const base = fileName.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ').trim();
+            document.getElementById('movieSourceName').value = base || 'סרט';
+            document.getElementById('movieResultCard').style.display = 'none';
+            document.getElementById('movieProgressCard').style.display = 'none';
+            document.getElementById('movieMinCount').value = 1;
+            document.getElementById('movieSkipNames').checked = true;
+            document.getElementById('movieSummaryCard').style.display = 'block';
+            renderMoviePreview();
+        }
+
+        function movieCandidates() {
+            if (!movieParsed) return null;
+            const minCount = Math.max(1, parseInt(document.getElementById('movieMinCount').value) || 1);
+            const skipNames = document.getElementById('movieSkipNames').checked;
+            const dictByEn = new Map(db.words.map(w => [normalizeEn(w.en), w]));
+            const knownSet = new Set((db.known || []).map(k => normalizeEn(k.en)));
+            const out = { minCount: minCount, skipNames: skipNames, newWords: [], existing: [], known: 0, names: 0, rare: 0, total: movieParsed.counts.size };
+            movieParsed.counts.forEach((rec, w) => {
+                const ex = dictByEn.get(w);
+                if (ex) { out.existing.push(ex); return; }
+                if (knownSet.has(w)) { out.known++; return; }
+                if (skipNames && rec.lower === 0) { out.names++; return; }
+                if (rec.count < minCount) { out.rare++; return; }
+                out.newWords.push({ en: w, count: rec.count });
+            });
+            out.newWords.sort((a, b) => b.count - a.count || a.en.localeCompare(b.en));
+            return out;
+        }
+
+        function renderMoviePreview() {
+            const c = movieCandidates();
+            if (!c) return;
+            document.getElementById('movieStats').innerHTML =
+                'מילים שונות בקובץ: <strong>' + c.total + '</strong><br>' +
+                'חדשות לתרגום: <strong>' + c.newWords.length + '</strong><br>' +
+                'כבר במילון, ייכנסו למקור כמו שהן: <strong>' + c.existing.length + '</strong><br>' +
+                'ברשימת המילים שאני מכיר, ידולגו: <strong>' + c.known + '</strong><br>' +
+                'שמות פרטיים, ידולגו: <strong>' + c.names + '</strong><br>' +
+                'מתחת לסף ההופעות: <strong>' + c.rare + '</strong>' +
+                (c.newWords.length > 40 ? '<br><span style="color:#888;">תרגום ' + c.newWords.length + ' מילים: החלק הראשון מהיר, והשלמת התרגום השני יכולה לקחת ' + Math.max(1, Math.round(c.newWords.length * 0.2 / 60)) + ' דקות בערך. אפשר לעצור באמצע ולשמור מה שתורגם.</span>' : '');
+            const preview = document.getElementById('moviePreview');
+            if (!c.newWords.length) {
+                preview.innerHTML = '<span style="font-size:12px; color:#888;">אין מילים חדשות להוסיף.</span>';
+            } else {
+                preview.innerHTML = c.newWords.slice(0, 60).map(w => '<span class="chip" style="cursor:default;">' + w.en + ' <small style="opacity:0.6;">' + w.count + '</small></span>').join('');
+            }
+            document.getElementById('movieCreateBtn').disabled = (c.newWords.length === 0 && c.existing.length === 0);
+        }
+
+        function resetMovieFlow() {
+            movieParsed = null;
+            movieCancel = false;
+            movieRunId++;
+            document.getElementById('movieSummaryCard').style.display = 'none';
+            document.getElementById('movieProgressCard').style.display = 'none';
+            document.getElementById('movieResultCard').style.display = 'none';
+            document.getElementById('movieFileInfo').innerText = '';
+        }
+
+        function cancelMovieRun() {
+            if (moviePhase === 2) { movieCancel = true; return; }
+            if (!confirm('לבטל את יצירת המילון? לא ייווצר מקור.')) return;
+            movieCancel = true;
+        }
+
+        async function fetchMovieTranslations(word) {
+            const ctrl = ('AbortController' in window) ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+            try {
+                const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=he&dt=t&dt=bd&dt=at&dj=1&q=' + encodeURIComponent(word);
+                const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(r => r.json());
+                const out = [];
+                if (res.sentences && res.sentences[0] && res.sentences[0].trans) out.push(res.sentences[0].trans.trim());
+                if (Array.isArray(res.dict)) {
+                    res.dict.forEach(g => (g.terms || []).forEach(t => {
+                        const c = (t || '').trim();
+                        if (c && out.indexOf(c) === -1) out.push(c);
+                    }));
+                }
+                return out.filter(Boolean).slice(0, 2);
+            } catch (e) {
+                return [];
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
+        }
+
+        function setMovieProgress(done, total, label) {
+            const pct = total ? Math.round((done / total) * 100) : 0;
+            document.getElementById('movieProgressBar').style.width = pct + '%';
+            document.getElementById('movieProgressText').innerText = label + ' ' + done + '/' + total + ' (' + pct + '%)';
+        }
+
+        async function fetchBatchTranslations(words) {
+            const out = new Array(words.length).fill('');
+            if (!words.length) return out;
+            const ctrl = ('AbortController' in window) ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
+            try {
+                const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=he&dt=t&dj=1&q=' + encodeURIComponent(words.join('\n'));
+                const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(r => r.json());
+                if (Array.isArray(res.sentences) && res.sentences.length === words.length) {
+                    res.sentences.forEach((sen, i) => { out[i] = (sen.trans || '').replace(/\s+/g, ' ').trim(); });
+                }
+                return out;
+            } catch (e) {
+                return out;
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
+        }
+
+        async function createMovieDictionary() {
+            const c = movieCandidates();
+            if (!c) return;
+            if (!c.newWords.length && !c.existing.length) { alert('אין מה להוסיף.'); return; }
+            const name = (document.getElementById('movieSourceName').value || 'סרט').trim();
+            document.getElementById('movieSummaryCard').style.display = 'none';
+            document.getElementById('movieResultCard').style.display = 'none';
+            document.getElementById('movieProgressCard').style.display = 'block';
+            document.getElementById('movieCancelBtn').innerText = 'ביטול';
+            document.getElementById('movieProgressBar').style.width = '0%';
+            document.getElementById('movieProgressText').innerText = 'מתחיל...';
+            movieCancel = false;
+            moviePhase = 1;
+            const myRun = ++movieRunId;
+
+            const queue = c.newWords.slice(0, 2000);
+            const capped = c.newWords.length > 2000;
+            const results = new Map();
+
+            // Phase 1: one request per 25 words, gives every word its main translation
+            const CHUNK = 25;
+            let done = 0;
+            for (let i = 0; i < queue.length; i += CHUNK) {
+                if (movieCancel || myRun !== movieRunId) break;
+                const chunk = queue.slice(i, i + CHUNK);
+                const got = await fetchBatchTranslations(chunk.map(w => w.en));
+                chunk.forEach((w, k) => {
+                    const t = got[k];
+                    if (t && t !== w.en) results.set(w.en, [t]);
+                });
+                done += chunk.length;
+                setMovieProgress(done, queue.length, 'מתרגם');
+            }
+            if (myRun !== movieRunId) return;
+            if (movieCancel) {
+                movieCancel = false;
+                moviePhase = 0;
+                document.getElementById('movieProgressCard').style.display = 'none';
+                document.getElementById('movieSummaryCard').style.display = 'block';
+                return;
+            }
+
+            // Phase 2: per word, add a second translation where Google has one
+            const need = queue.filter(w => !results.has(w.en) || results.get(w.en).length < 2);
+            if (need.length) {
+                moviePhase = 2;
+                document.getElementById('movieCancelBtn').innerText = 'סיים ושמור מה שתורגם';
+                let rIdx = 0;
+                let rDone = 0;
+                async function enrichWorker() {
+                    while (rIdx < need.length && !movieCancel && myRun === movieRunId) {
+                        const w = need[rIdx++];
+                        const he = await fetchMovieTranslations(w.en);
+                        if (he.length) results.set(w.en, he);
+                        rDone++;
+                        setMovieProgress(rDone, need.length, 'משלים תרגום שני');
+                    }
+                }
+                await Promise.all(Array.from({ length: 4 }, enrichWorker));
+            }
+            if (myRun !== movieRunId) return;
+            movieCancel = false;
+            moviePhase = 0;
+
+            const newIds = [];
+            let untranslated = 0;
+            queue.forEach(w => {
+                const he = results.get(w.en) || [];
+                if (!he.length) untranslated++;
+                const id = Date.now() + (newIds.length + 1);
+                db.words.push({ id: id, en: w.en, he: he, success: 0, fail: 0, movie: name });
+                newIds.push(id);
+            });
+            const allIds = c.existing.map(w => w.id).concat(newIds);
+            let catName = name || 'סרט';
+            let n = 2;
+            while (db.categories.some(x => x.name === catName)) { catName = (name || 'סרט') + ' (' + n + ')'; n++; }
+            db.categories.push({ name: catName, wordIds: allIds });
+            movieLastCatIndex = db.categories.length - 1;
+            save();
+            renderCategories();
+            renderFullList();
+            updateQuizSources();
+            renderKnownList();
+            if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
+
+            document.getElementById('movieProgressCard').style.display = 'none';
+            const rc = document.getElementById('movieResultCard');
+            let msg = 'נוצר מקור <strong>' + catName + '</strong> עם <strong>' + allIds.length + '</strong> מילים: ' + newIds.length + ' מילים חדשות ו-' + c.existing.length + ' מילים שהיו כבר במילון.';
+            if (untranslated) msg += '<br><span style="color:var(--warning);">' + untranslated + ' מילים לא קיבלו תרגום — אפשר להשלים אותן בעריכה במילון.</span>';
+            if (capped) msg += '<br><span style="color:var(--warning);">הקובץ הכיל יותר מ-2000 מילים חדשות, ולכן נוספו 2000 הראשונות לפי שכיחות.</span>';
+            document.getElementById('movieResultText').innerHTML = msg;
+            rc.style.display = 'block';
+        }
+
+        function goToMovieSource() {
+            if (movieLastCatIndex !== null && db.categories[movieLastCatIndex]) {
+                currentFilter = movieLastCatIndex;
+                showTab('dictionary', document.getElementById('nav-dictionary'));
+                renderCategories();
+                renderFullList();
+            }
+        }
 
         // 1. Initialize local UI immediately at startup so it never hangs on "Loading..."
         initializeAppUI();
