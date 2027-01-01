@@ -153,6 +153,11 @@
                 </div>
             </div>
             
+            <div id="learnCard" class="card" style="padding:12px 18px;">
+                <div id="learnStatus" style="font-size:12px; color:#888; text-align:center;"></div>
+                <button id="recBtn" onclick="openRecommendations()" style="display:none; margin-top:10px; padding:10px; font-size:14px; background:var(--secondary); color:#202124;"></button>
+            </div>
+
             <div id="quizSection" class="card">
                 <h2 id="questionText" style="text-align:center; margin: 20px 0; font-size:28px;">טוען...</h2>
                 <div id="error-display" style="color:red; text-align:center;"></div>
@@ -343,6 +348,20 @@
             </div>
 
             <div class="card">
+                <h3>מאגר יומי והשהיה</h3>
+                <div class="setting-row">
+                    <label for="recPercentInput">אחוז תשובות נכונות להמלצה</label>
+                    <input type="number" id="recPercentInput" min="1" max="100" onchange="saveSettings()">
+                </div>
+                <div class="setting-row">
+                    <label for="recMinAskedInput">כמה פעמים לפחות המילה נשאלה</label>
+                    <input type="number" id="recMinAskedInput" min="1" max="100" onchange="saveSettings()">
+                </div>
+                <p style="font-size:11px; color:#888; margin-top:5px;">שני התנאים נבדקים יחד על שלושת הימים האחרונים שבהם תרגלת את המילה. מילה שעומדת בהם מומלצת להשהיה, ועוברת רק אחרי שאישרת.</p>
+                <p style="font-size:11px; color:#888; margin-top:5px;">מילה מושהית חוזרת אחרי 3 ימים, ובהמשך אחרי שבוע, שבועיים וחודש. טעות מחזירה אותה למאגר היומי.</p>
+            </div>
+
+            <div class="card">
                 <h3>ניהול נתונים מקומיים</h3>
                 <p style="font-size:12px; color:#888;">ניתן לייבא את המילון הקיים שלך כדי שיסתנכרן אוטומטית לענן.</p>
                 <button onclick="document.getElementById('fileIn').click()" style="background:var(--secondary);">📂 ייבוא לתוך הענן (מיזוג / החלפה)</button>
@@ -397,6 +416,11 @@
                 <div>סטטיסטיקה: <span id="wordStatsDisplay"></span></div>
                 <button onclick="resetCurrentWordStats()" style="background:none; color:var(--primary); border:1px solid var(--primary); padding:5px 10px; font-size:12px; margin-top:5px; width:auto;">אפס סטטיסטיקה</button>
             </div>
+            <div class="edit-stats">
+                <label for="editLevel">תדירות תרגול</label>
+                <select id="editLevel" onchange="changeEditLevel(this.value)"></select>
+                <div id="editLearnInfo" style="font-size:12px; color:#888;"></div>
+            </div>
             <div class="edit-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                 <div class="edit-col" style="background:var(--bg); padding:10px; border-radius:10px;"><h4>שלך</h4><div id="currentTranslations"></div></div>
                 <div class="edit-col" style="background:var(--bg); padding:10px; border-radius:10px;"><h4>גוגל</h4><div id="googleSuggestions"></div></div>
@@ -404,6 +428,20 @@
             <input type="text" id="manualEditInput" placeholder="הוסף..." onkeypress="if(event.key === 'Enter') addManualToEdit()">
             <button class="secondary-btn" onclick="addManualToEdit()">הוסף</button>
             <button onclick="closeEdit()" style="background:var(--border); color:var(--text); margin-top:10px;">סגור</button>
+        </div>
+    </div>
+
+    <div id="recModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-fixed-top">
+                <h3 style="margin:0 0 5px 0;">מילים מומלצות להשהיה</h3>
+                <p style="font-size:12px; color:#888; margin:0;">מילה מסומנת תעבור להשהיה. מילה לא מסומנת תישאר בקצב הנוכחי, ותומלץ שוב רק אחרי תרגול נוסף.</p>
+            </div>
+            <div class="modal-scroll-area" id="recList"></div>
+            <div style="padding:10px 20px 20px 20px; border-top:1px solid var(--border);">
+                <button id="recApplyBtn" onclick="applyRecommendations()"></button>
+                <button onclick="closeModal('recModal')" style="background:var(--border); color:var(--text);">אחליט אחר כך</button>
+            </div>
         </div>
     </div>
 
@@ -440,12 +478,12 @@
 
         const DB_KEY = 'EnglishApp_V8_Pro';
         const GUEST_KEY = 'EnglishApp_Guest';
-        const DB_DEFAULTS = { theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50 };
+        const DB_DEFAULTS = { theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, recPercent: 85, recMinAsked: 8 };
         // Snapshot of the data as it was when this device last synced: { uid, json }.
         // Comparing against it tells "deleted here" apart from "added elsewhere".
         // It is stored in the same localStorage entry as the data, so the two always match.
         let syncBase = null;
-        let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, history: [] };
+        let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, recPercent: 85, recMinAsked: 8, history: [] };
         let storageAvailable = true;
 
         try {
@@ -529,6 +567,19 @@
             return map;
         }
 
+        // Answers per day, { 'YYYY-MM-DD': [correct, wrong] }, add up like the totals below
+        function mergeDays(base, local, remote) {
+            const b = (base && base.days) || {}, l = local.days || {}, r = remote.days || {};
+            const out = {};
+            mergeKeys(Object.keys(b), Object.keys(l), Object.keys(r)).forEach(d => {
+                out[d] = [0, 1].map(i => {
+                    const lv = l[d] ? l[d][i] : 0, rv = r[d] ? r[d][i] : 0;
+                    return base ? Math.max(0, rv + lv - (b[d] ? b[d][i] : 0)) : Math.max(lv, rv);
+                });
+            });
+            return trimDays(out);
+        }
+
         function mergeWord(base, local, remote) {
             if (!local) return remote;
             if (!remote || sameData(local, remote)) return local;
@@ -542,6 +593,7 @@
                 // Answers given on two devices add up; without a snapshot keep the larger count
                 out[k] = base ? Math.max(0, r + l - (base[k] || 0)) : Math.max(l, r);
             });
+            if (local.days || remote.days) out.days = mergeDays(base, local, remote);
             return out;
         }
 
@@ -750,6 +802,8 @@
             document.getElementById('showSpeakerToggle').checked = db.showSpeaker !== false;
             document.getElementById('newWordLimitInput').value = db.newWordLimit || 3;
             document.getElementById('movieLimitInput').value = db.movieWordLimit || 50;
+            document.getElementById('recPercentInput').value = recPercent();
+            document.getElementById('recMinAskedInput').value = recMinAsked();
         }
 
         function initializeAppUI() {
@@ -911,7 +965,13 @@
             db.newWordLimit = (isNaN(limit) || limit < 1) ? 1 : limit;
             let mlimit = parseInt(document.getElementById('movieLimitInput').value);
             db.movieWordLimit = (isNaN(mlimit) || mlimit < 1) ? 50 : Math.min(mlimit, 2000);
+            const pct = parseInt(document.getElementById('recPercentInput').value);
+            db.recPercent = isNaN(pct) ? DB_DEFAULTS.recPercent : Math.min(100, Math.max(1, pct));
+            const asked = parseInt(document.getElementById('recMinAskedInput').value);
+            db.recMinAsked = isNaN(asked) ? DB_DEFAULTS.recMinAsked : Math.min(100, Math.max(1, asked));
             save();
+            renderSettings();
+            renderLearnStatus();
             if (document.getElementById('tab-dictionary').classList.contains('active')) renderFullList();
             if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
         }
@@ -1038,7 +1098,7 @@
 
                 div.innerHTML = `
                     <div style="flex:1">
-                        <div>${speakerHtml} <strong>${w.en}</strong> ${total > 0 ? `<span class="stat-badge ${statClass}">(${success}/${total}) ${ratio}%</span>` : ''}</div>
+                        <div>${speakerHtml} <strong>${w.en}</strong> ${total > 0 ? `<span class="stat-badge ${statClass}">(${success}/${total}) ${ratio}%</span>` : ''}${learnBadge(w)}</div>
                         <div class="he-chips">${w.he.map(h => `<span class="chip" style="cursor:default; font-size:11px; padding:2px 8px;">${h}</span>`).join('')}</div>
                     </div>
                     <div style="display:flex; gap:5px; align-items:center;">${actionsHtml}</div>`;
@@ -1063,11 +1123,211 @@
             });
             if (currentQuizSource !== 'all' && !db.categories[currentQuizSource]) { currentQuizSource = 'all'; }
             s.value = currentQuizSource;
+            renderLearnStatus();
+        }
+
+        // ============ מאגר יומי והשהיה (daily pool and spaced review) ============
+        // word.days: answers on the last practised days, { 'YYYY-MM-DD': [correct, wrong] }.
+        // word.srs: { level, due, pass }. Level 0 (or no srs) is the daily pool. At a higher level the word
+        // is not asked before the day `due`. `pass` means a review succeeded and the next level is recommended.
+        // srs is replaced as a whole, never deleted, so that the sync sees every change of level.
+        const LEVELS = [
+            { days: 1, name: 'מאגר יומי' }, { days: 3, name: 'כל 3 ימים' }, { days: 7, name: 'כל שבוע' },
+            { days: 14, name: 'כל שבועיים' }, { days: 30, name: 'כל חודש' }
+        ];
+        const REC_DAYS = 3;
+        const REVIEW_CORRECT = 2; // One correct answer out of four options may be a guess
+        let recentAsked = [];
+
+        function recPercent() { return db.recPercent || DB_DEFAULTS.recPercent; }
+        function recMinAsked() { return db.recMinAsked || DB_DEFAULTS.recMinAsked; }
+
+        // Local calendar day, `plus` days from today. The format sorts by date.
+        function dayKey(plus) {
+            const n = new Date();
+            const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + (plus || 0));
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+        function dayLabel(key) { const p = key.split('-'); return Number(p[2]) + '.' + Number(p[1]); }
+
+        function trimDays(days) {
+            const out = {};
+            Object.keys(days).sort().slice(-REC_DAYS).forEach(d => { out[d] = days[d]; });
+            return out;
+        }
+
+        function wordLevel(w) { return (w.srs && w.srs.level) || 0; }
+        function isWaiting(w) { return wordLevel(w) > 0 && w.srs.due > dayKey(); }
+        function isDue(w) { return wordLevel(w) > 0 && w.srs.due <= dayKey(); }
+
+        function recentStats(w) {
+            const all = Object.values(w.days || {});
+            const good = all.reduce((n, d) => n + d[0], 0), asked = all.reduce((n, d) => n + d[0] + d[1], 0);
+            return { dayCount: all.length, good: good, asked: asked, percent: asked ? Math.floor(good / asked * 100) : 0 };
+        }
+
+        function isRecommended(w) {
+            if (wordLevel(w) > 0) return !!w.srs.pass && wordLevel(w) < LEVELS.length - 1;
+            const s = recentStats(w);
+            return s.dayCount >= REC_DAYS && s.asked >= recMinAsked() && s.percent >= recPercent();
+        }
+
+        function setLevel(w, level) {
+            w.srs = { level: level, due: level ? dayKey(LEVELS[level].days) : '', pass: false };
+            if (!level) w.days = {}; // Back in the daily pool, the three days start over
+        }
+
+        // Returns a note to show with the answer, if the answer changed the word's place
+        function recordAnswer(w, isCorrect) {
+            const today = dayKey();
+            const demoted = !isCorrect && wordLevel(w) > 0;
+            if (demoted) setLevel(w, 0);
+            const days = { ...(w.days || {}) };
+            const d = days[today] || [0, 0];
+            days[today] = isCorrect ? [d[0] + 1, d[1]] : [d[0], d[1] + 1];
+            w.days = trimDays(days);
+            if (isCorrect && isDue(w) && reviewCorrect(w) >= REVIEW_CORRECT) {
+                const level = wordLevel(w);
+                // Without the user's approval the word simply repeats at the same interval
+                w.srs = { level: level, due: dayKey(LEVELS[level].days), pass: true };
+            }
+            return demoted ? 'המילה חזרה למאגר היומי' : '';
+        }
+
+        function reviewCorrect(w) {
+            return Object.keys(w.days || {}).filter(d => d >= w.srs.due).reduce((n, d) => n + w.days[d][0], 0);
+        }
+
+        // With a large dictionary a purely random choice would spread the questions so thin that no word
+        // reaches the minimum within three days. So most questions go to reviews and to words already
+        // started, and the rest bring in other words of the daily pool.
+        function pickWord(pool) {
+            let active = pool.filter(w => !isWaiting(w));
+            if (!active.length) return null;
+            const avoid = recentAsked.slice(-Math.min(5, active.length - 1));
+            if (active.length > 1) active = active.filter(w => !avoid.includes(normalizeEn(w.en)));
+
+            const today = dayKey();
+            const quota = Math.ceil(recMinAsked() / REC_DAYS);
+            const focus = active.filter(w => {
+                if (isDue(w)) return true;
+                const d = (w.days || {})[today] || [0, 0];
+                return Object.keys(w.days || {}).length > 0 && !isRecommended(w) && d[0] + d[1] < quota;
+            });
+            const useFocus = focus.length > 0 && Math.random() < 1 - 1 / (recMinAsked() + 2);
+            // Finish what is furthest along before spreading to more words; reviews come first
+            const priority = w => isDue(w) ? 1000 : recentStats(w).asked;
+            const weightOf = w => {
+                if (useFocus) return 1;
+                if (isRecommended(w)) return 1;
+                const fail = w.fail || 0, success = w.success || 0;
+                if (success + fail < db.newWordLimit) return 10;
+                return success > fail + 5 ? 1 : 1 + fail * 2;
+            };
+            const from = useFocus ? focus.sort((a, b) => priority(b) - priority(a)).slice(0, 10) : active;
+            let left = Math.random() * from.reduce((n, w) => n + weightOf(w), 0);
+            const picked = from.find(w => (left -= weightOf(w)) < 0) || from[from.length - 1];
+            recentAsked = [...recentAsked, normalizeEn(picked.en)].slice(-5);
+            return picked;
+        }
+
+        function sourceWords() {
+            const c = db.categories[currentQuizSource];
+            return (c ? db.words.filter(w => c.wordIds.includes(w.id)) : db.words).filter(w => w.he && w.he.length > 0);
+        }
+
+        function renderLearnStatus() {
+            const pool = sourceWords();
+            const due = pool.filter(isDue).length, waiting = pool.filter(isWaiting).length;
+            document.getElementById('learnStatus').innerText =
+                `מאגר יומי: ${pool.length - due - waiting} · לחזרה היום: ${due} · מושהות: ${waiting}`;
+            const n = db.words.filter(isRecommended).length;
+            const btn = document.getElementById('recBtn');
+            btn.style.display = n ? 'block' : 'none';
+            btn.innerText = n === 1 ? '⭐ מילה אחת מומלצת להשהיה' : `⭐ ${n} מילים מומלצות להשהיה`;
+        }
+
+        function learnBadge(w) {
+            const rec = isRecommended(w) ? ' <span class="stat-badge stat-good">⭐ מומלצת</span>' : '';
+            if (!wordLevel(w)) return rec;
+            return ` <span class="stat-badge" style="background:var(--bg);">⏳ ${isDue(w) ? 'היום' : dayLabel(w.srs.due)}</span>${rec}`;
+        }
+
+        function openRecommendations() {
+            const list = document.getElementById('recList');
+            list.innerHTML = '';
+            db.words.filter(isRecommended).sort((a, b) => a.en.localeCompare(b.en)).forEach(w => {
+                const row = document.createElement('label');
+                row.className = 'word-item';
+                row.style.cssText = 'cursor:pointer; gap:12px;';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.checked = true;
+                box.dataset.key = normalizeEn(w.en);
+                box.style.cssText = 'width:22px; height:22px; flex-shrink:0;';
+                box.onchange = updateRecButton;
+                const info = document.createElement('div');
+                info.style.flex = '1';
+                const title = document.createElement('strong');
+                title.textContent = w.en;
+                const he = document.createElement('div');
+                he.style.fontSize = '13px';
+                he.textContent = w.he.join(', ');
+                const s = recentStats(w);
+                const why = document.createElement('div');
+                why.style.cssText = 'font-size:12px; color:#888;';
+                why.textContent = (wordLevel(w) ? `${LEVELS[wordLevel(w)].name}, החזרה הצליחה` : `${s.good} נכונות מתוך ${s.asked} (${s.percent}%)`)
+                    + ` ← ${LEVELS[wordLevel(w) + 1].name}`;
+                info.append(title, he, why);
+                row.append(box, info);
+                list.appendChild(row);
+            });
+            if (!list.children.length) return;
+            updateRecButton();
+            openModalEl('recModal');
+        }
+
+        function updateRecButton() {
+            const n = document.querySelectorAll('#recList input:checked').length;
+            document.getElementById('recApplyBtn').innerText = !n ? 'השאר את כולן' : n === 1 ? 'העבר מילה אחת להשהיה' : `העבר ${n} מילים להשהיה`;
+        }
+
+        function applyRecommendations() {
+            document.querySelectorAll('#recList input').forEach(box => {
+                // A sync may have changed the word while the list was open
+                const w = db.words.find(x => normalizeEn(x.en) === box.dataset.key);
+                if (!w || !isRecommended(w)) return;
+                if (box.checked) setLevel(w, wordLevel(w) + 1);
+                else if (wordLevel(w)) w.srs = { ...w.srs, pass: false };
+                else w.days = {};
+            });
+            save();
+            closeModal('recModal');
+            setupQuiz();
+        }
+
+        function renderEditLevel(w) {
+            const sel = document.getElementById('editLevel');
+            sel.innerHTML = LEVELS.map((l, i) => `<option value="${i}">${l.name}</option>`).join('');
+            sel.value = wordLevel(w);
+            const s = recentStats(w);
+            document.getElementById('editLearnInfo').innerText = wordLevel(w)
+                ? (isDue(w) ? 'מחכה לחזרה היום' : `החזרה הבאה: ${dayLabel(w.srs.due)}`)
+                : s.asked ? `${s.dayCount === 1 ? 'ביום התרגול האחרון' : `ב-${s.dayCount} ימי התרגול האחרונים`}: ${s.good} מתוך ${s.asked} (${s.percent}%)` : 'עוד לא תורגלה במאגר היומי';
+        }
+
+        function changeEditLevel(level) {
+            const w = db.words.find(w => w.id === activeWordId);
+            if (!w) return;
+            setLevel(w, Number(level));
+            save();
+            renderEditLevel(w);
         }
 
         function setupQuiz() {
             isProcessing = false;
             currentQuestionAttempted = false;
+            renderLearnStatus(); // Also catches a change of day while the app stays open
             
             try {
                 const srcEl = document.getElementById('quizSource');
@@ -1082,17 +1342,16 @@
                     return;
                 }
                 
-                let weightedPool = [];
-                pool.forEach(w => {
-                    let totalAttempts = (w.success || 0) + (w.fail || 0);
-                    let weight = 1;
-                    if (totalAttempts < db.newWordLimit) { weight = 10; } 
-                    else { weight = 1 + (w.fail || 0) * 2; if ((w.success || 0) > (w.fail || 0) + 5) weight = 1; }
-                    for (let i = 0; i < weight; i++) weightedPool.push(w);
-                });
-                
-                const correctObj = weightedPool[Math.floor(Math.random() * weightedPool.length)];
-                if (!correctObj) throw new Error("Could not select word");
+                // Waiting words are not asked, but still serve as wrong options below
+                const correctObj = pickWord(pool);
+                if (!correctObj) {
+                    const next = pool.map(w => w.srs.due).sort()[0];
+                    document.getElementById('questionText').innerText = `כל המילים במקור הזה מושהות. החזרה הבאה: ${dayLabel(next)}`;
+                    document.getElementById('quizOptions').innerHTML = '';
+                    document.getElementById('quizSpeaker').style.display = 'none';
+                    document.getElementById('feedback').innerText = '';
+                    return;
+                }
                 
                 currentQuestionEn = correctObj.en;
                 let isEn = quizMode === 'en-he' || (quizMode === 'rand' && Math.random() < 0.5);
@@ -1152,6 +1411,7 @@
 
         function handleAnswer(btn, selected, correct, isEn, wordObj) {
             if (isProcessing || btn.disabled) return;
+            let note = '';
             const isCorrect = isEn ? wordObj.he.includes(selected) : selected === wordObj.en;
 
             if (!currentQuestionAttempted) {
@@ -1159,8 +1419,9 @@
                 wordObj = db.words.find(w => normalizeEn(w.en) === normalizeEn(wordObj.en)) || wordObj;
                 if (isCorrect) { wordObj.success = (wordObj.success || 0) + 1; score++; sessionCorrect++; sessionTotal++; } 
                 else { wordObj.fail = (wordObj.fail || 0) + 1; saveHistory(score); score = 0; sessionTotal++; }
+                note = recordAnswer(wordObj, isCorrect);
                 currentQuestionAttempted = true; 
-                save(); updateSessionStats();
+                save(); updateSessionStats(); renderLearnStatus();
             }
 
             if (isCorrect) {
@@ -1172,7 +1433,7 @@
             } else {
                 btn.disabled = true; btn.style.background = 'var(--error)'; btn.style.color = 'white';
                 document.getElementById('scoreCounter').innerText = `רצף נכון: ${score}`;
-                document.getElementById('feedback').innerText = "נסה שוב";
+                document.getElementById('feedback').innerText = note ? `נסה שוב. ${note}.` : "נסה שוב";
                 document.getElementById('feedback').style.color = 'var(--error)';
                 if (db.autoSpeak) speakText("Wrong");
             }
@@ -1183,7 +1444,7 @@
             document.getElementById('sessionStats').innerText = `(${sessionCorrect}/${sessionTotal}) ${pct}%`;
         }
 
-        function resetSession() { saveHistory(score); score = 0; sessionCorrect = 0; sessionTotal = 0; document.getElementById('scoreCounter').innerText = "רצף נכון: 0"; updateSessionStats(); }
+        function resetSession() { saveHistory(score); score = 0; sessionCorrect = 0; sessionTotal = 0; document.getElementById('scoreCounter').innerText = "רצף נכון: 0"; updateSessionStats(); openRecommendations(); }
         function speakCurrentQuestion() { speakText(currentQuestionEn); }
 
         function addCategory() {
@@ -1220,8 +1481,8 @@
                 sugDiv.appendChild(chip);
             });
         }
-        function updateEditStats(w) { const s = w.success || 0; const f = w.fail || 0; const t = s + f; const pct = t > 0 ? Math.round((s/t)*100) : 0; document.getElementById('wordStatsDisplay').innerText = `הצלחות: ${s} | כישלונות: ${f} (${pct}%)`; }
-        function resetCurrentWordStats() { const w = db.words.find(w => w.id === activeWordId); if (w) { w.success = 0; w.fail = 0; save(); updateEditStats(w); renderFullList(); } }
+        function updateEditStats(w) { const s = w.success || 0; const f = w.fail || 0; const t = s + f; const pct = t > 0 ? Math.round((s/t)*100) : 0; document.getElementById('wordStatsDisplay').innerText = `הצלחות: ${s} | כישלונות: ${f} (${pct}%)`; renderEditLevel(w); }
+        function resetCurrentWordStats() { const w = db.words.find(w => w.id === activeWordId); if (w) { w.success = 0; w.fail = 0; w.days = {}; save(); updateEditStats(w); renderFullList(); } }
         function refreshEditView() { const w = db.words.find(w => w.id === activeWordId); document.getElementById('currentTranslations').innerHTML = w.he.map((h, i) => `<div style="display:flex; justify-content:space-between; margin:5px 0; border-bottom:1px solid #eee;"><span>${h}</span> <span style="color:red; cursor:pointer;" onclick="removeEditVal(${i})">✖</span></div>`).join(''); }
         function addEditVal(v) { const w = db.words.find(w => w.id === activeWordId); if (!w.he.includes(v)) { w.he.push(v); save(); refreshEditView(); } }
         function removeEditVal(i) { const w = db.words.find(w => w.id === activeWordId); if (w.he.length > 1) { w.he.splice(i, 1); save(); refreshEditView(); } }
@@ -1616,7 +1877,7 @@
                     if (ex) { ex.he = Array.from(new Set([...ex.he, ...nw.he])); idMap.set(nw.id, ex.id); }
                     else {
                         const id = db.words.some(w => w.id === nw.id) ? newWordId() : nw.id;
-                        db.words.push({...nw, id: id, success:0, fail:0});
+                        db.words.push({...nw, id: id, success:0, fail:0, days: {}, srs: { level: 0, due: '', pass: false }});
                         idMap.set(nw.id, id);
                     }
                 });
@@ -1633,7 +1894,7 @@
             }
         }
         function closeImportModal() { closeModal('importModal'); tempImportData = null; }
-        function resetAllStats() { if (confirm("לאפס סטטיסטיקה לכל המילים?")) { db.words.forEach(w => { w.success = 0; w.fail = 0; }); save(); renderFullList(); alert("הסטטיסטיקה אופסה."); } }
+        function resetAllStats() { if (confirm("לאפס סטטיסטיקה לכל המילים?")) { db.words.forEach(w => { w.success = 0; w.fail = 0; w.days = {}; }); save(); renderFullList(); alert("הסטטיסטיקה אופסה."); } }
         async function clearAllData() {
             if (!confirm("למחוק הכל?")) return;
             if (!await readyToReplace()) return;
