@@ -5,15 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>English Practice - Cloud Sync</title>
     
-    <link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiB2aWV3Qm94PSIwIDAgMTI4IDEyOCI+CiAgPGNpcmNsZSBjeD0iNjQiIGN5PSI2NCIgcj0iNjAiIGZpbGw9IiMxYTczZTgiLz4KICA8dGV4dCB4PSI1MCUiIHk9IjU1JSIgZm9udC1mYW1pbHk9IkFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ1IiBmaWxsPSJ3aGl0ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iIGZvbnQtd2VpZ2h0PSJib2xkIj5FUDwvdGV4dD4KPC9zdmc+">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#1a73e8">
+    <meta name="apple-mobile-web-app-title" content="English">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiB2aWV3Qm94PSIwIDAgMTI4IDEyOCI+CiAgPGNpcmNsZSBjeD0iNjQiIGN5PSI2NCIgcj0iNjAiIGZpbGw9IiMxYTczZTgiLz4KICA8dGV4dCB4PSI1MCUiIHk9IjU1JSIgZm9udC1mYW1pbHk9IkFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ1IiBmaWxsPSJ3aGl0ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iIGZvbnQtd2VpZ2h0PSJib2xkIj5FUDwvdGV4dD4KPC9zdmc+">
     <meta name="mobile-web-app-capable" content="yes">
 	<meta name="apple-mobile-web-app-capable" content="yes">
 
-    <!-- Firebase SDK -->
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <!-- Firebase SDK 10.7.1, kept in this repository so that the app can open offline (see sw.js) -->
+    <script src="vendor/firebase-10.7.1/firebase-app-compat.js"></script>
+    <script src="vendor/firebase-10.7.1/firebase-auth-compat.js"></script>
+    <script src="vendor/firebase-10.7.1/firebase-firestore-compat.js"></script>
 
     <style>
         :root { 
@@ -301,6 +304,12 @@
                 </div>
                 <button id="logoutBtn" onclick="logoutFirebase()" style="background:var(--border); color:var(--text); margin-top:15px; display:none;">התנתק מהחשבון</button>
                 <button id="loginBtnSettings" onclick="document.getElementById('authOverlay').style.display='flex'" style="background:var(--primary); margin-top:15px; display:none;">התחבר לשמירה בענן</button>
+            </div>
+
+            <div class="card" id="installCard">
+                <h3>התקנת האפליקציה</h3>
+                <p id="installHelp" style="font-size:13px; color:#888; margin:0;"></p>
+                <button id="installBtn" onclick="installApp()" style="margin-top:15px; display:none;">📲 התקן במכשיר הזה</button>
             </div>
 
             <div class="card">
@@ -730,8 +739,9 @@
         }
 
         async function loadCloudData() {
+            // The screen already shows the local data. syncWithCloud() redraws only if something changed,
+            // so a slow or offline sync does not replace the question being answered.
             await syncWithCloud();
-            initializeAppUI();
         }
 
         function renderSettings() {
@@ -1998,6 +2008,42 @@
 
         // Changes made offline are sent as soon as the connection is back
         window.addEventListener('online', () => { if (currentUser) syncWithCloud(); });
+
+        // An installed app stays open in the background for days, so catch up with the other devices on return
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && currentUser) syncWithCloud();
+        });
+
+        // ===== Installing the app and opening it offline =====
+        let installPrompt = null;
+
+        function renderInstallCard() {
+            const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+            document.getElementById('installCard').style.display = installed ? 'none' : 'block';
+            document.getElementById('installBtn').style.display = installPrompt ? 'block' : 'none';
+            const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            document.getElementById('installHelp').innerText = installPrompt
+                ? 'אייקון במסך הבית, חלון משלה, ותרגול גם בלי אינטרנט.'
+                : isApple
+                    ? 'בספארי: לחץ על כפתור השיתוף ובחר "הוספה למסך הבית".'
+                    : 'בתפריט הדפדפן בחר "התקנת האפליקציה" או "הוספה למסך הבית".';
+        }
+
+        async function installApp() {
+            if (!installPrompt) return;
+            const prompt = installPrompt;
+            installPrompt = null; // The browser allows each prompt to be used once
+            await prompt.prompt();
+            renderInstallCard();
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; renderInstallCard(); });
+        window.addEventListener('appinstalled', () => { installPrompt = null; document.getElementById('installCard').style.display = 'none'; });
+        renderInstallCard();
+
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').catch(err => console.error("Service worker error:", err));
+        }
 
         // 2. Safely initialize Firebase & Cloud Sync
         try {
