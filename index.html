@@ -54,7 +54,7 @@
         button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
         
         .icon-btn { background: none; border: none; cursor: pointer; font-size: 18px; padding: 5px; color: var(--primary); width: auto; margin: 0; }
-        .word-item { border-bottom: 1px solid var(--border); padding: 12px 0; display: flex; justify-content: space-between; align-items: center; }
+        .word-item { border-bottom: 1px solid var(--border); padding: 12px 0; display: flex; justify-content: space-between; align-items: center; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
         
         .chip { background: var(--bg); color: var(--text); padding: 5px 12px; border-radius: 20px; font-size: 13px; border: 1px solid var(--border); cursor: pointer; display: inline-block; margin: 2px; }
         .chip.selected { background: var(--secondary); color: white; border-color: var(--secondary); }
@@ -169,7 +169,7 @@
                 <button class="mode-btn" id="v-known" onclick="setDictView('known')">✅ מילים שאני מכיר</button>
             </div>
 
-            <div id="bulkBar" class="card" style="display:none; padding:12px;">
+            <div id="bulkBar" class="card" style="display:none; padding:12px; position:sticky; top:0; z-index:700;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <strong id="bulkCount" style="font-size:14px;">נבחרו 0</strong>
                     <div style="display:flex; gap:12px; align-items:center;">
@@ -267,6 +267,10 @@
                     <label for="movieSkipNames">התעלם משמות פרטיים (מילים שמופיעות תמיד באות גדולה)</label>
                     <input type="checkbox" id="movieSkipNames" checked onchange="renderMoviePreview()">
                 </div>
+                <div class="setting-row" style="margin-bottom:10px;">
+                    <label for="movieSkipStopwords">התעלם ממילות תפקוד נפוצות (the, and, was...)</label>
+                    <input type="checkbox" id="movieSkipStopwords" checked onchange="renderMoviePreview()">
+                </div>
                 <div style="font-size:12px; color:#888; margin-bottom:6px;">תצוגה מקדימה של המילים הנפוצות:</div>
                 <div id="moviePreview" class="he-chips" style="max-height:190px; overflow-y:auto;"></div>
                 <button id="movieCreateBtn" onclick="createMovieDictionary()" style="margin-top:14px;">צור מילון לסרט</button>
@@ -321,6 +325,11 @@
                     <label for="newWordLimitInput">הגדר מילה כ"חדשה" עד (מס' חזרות):</label>
                     <input type="number" id="newWordLimitInput" min="1" max="50" onchange="saveSettings()">
                 </div>
+                <div class="setting-row">
+                    <label for="movieLimitInput">מכסת מילים חדשות בכל יצירת מילון מסרט</label>
+                    <input type="number" id="movieLimitInput" min="1" max="2000" onchange="saveSettings()">
+                </div>
+                <p style="font-size:11px; color:#888; margin-top:5px;">אם בקובץ יש יותר מילים חדשות מהמכסה, ייכנסו הראשונות לפי שכיחות. הרצה חוזרת של אותו קובץ ממשיכה מהמילים שלא נכנסו.</p>
                 <p style="font-size:11px; color:#888; margin-top:5px;">מילים "חדשות" יופיעו בתדירות גבוהה מאוד במבחן.</p>
             </div>
 
@@ -359,7 +368,7 @@
                 <h3 style="margin:0 0 10px 0;">היסטוריית רצפים</h3>
                 <div class="chart-container" id="historyChart"></div>
                 <p style="text-align:center; font-size:11px; color:#888; margin:5px 0;">גרף שיפור (ציר Y: ציון, ציר X: מס' משחק)</p>
-                <button onclick="document.getElementById('historyModal').style.display='none'" style="background:var(--border); color:var(--text); width:100%; margin-top:10px;">סגור</button>
+                <button onclick="closeModal('historyModal')" style="background:var(--border); color:var(--text); width:100%; margin-top:10px;">סגור</button>
             </div>
             <div class="modal-scroll-area">
                 <table class="history-table">
@@ -421,7 +430,7 @@
         // =========================================================================
 
         const DB_KEY = 'EnglishApp_V8_Pro';
-        let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, history: [] };
+        let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, history: [] };
         let storageAvailable = true;
 
         try {
@@ -433,6 +442,7 @@
                 if (!db.categories) db.categories = [];
                 if (!db.history) db.history = [];
                 if (!db.known) db.known = [];
+                if (db.movieWordLimit === undefined) db.movieWordLimit = 50;
             }
         } catch(e) {
             storageAvailable = false;
@@ -530,6 +540,7 @@
                         autoSpeak: cloudDb.autoSpeak !== undefined ? cloudDb.autoSpeak : true,
                         showSpeaker: cloudDb.showSpeaker !== undefined ? cloudDb.showSpeaker : true,
                         newWordLimit: cloudDb.newWordLimit || 3,
+                        movieWordLimit: cloudDb.movieWordLimit || db.movieWordLimit || 50,
                         history: (cloudDb.history && cloudDb.history.length > 0) ? cloudDb.history : (db.history || [])
                     };
                     
@@ -554,6 +565,7 @@
             document.getElementById('autoSpeakToggle').checked = db.autoSpeak !== false;
             document.getElementById('showSpeakerToggle').checked = db.showSpeaker !== false;
             document.getElementById('newWordLimitInput').value = db.newWordLimit || 3;
+            document.getElementById('movieLimitInput').value = db.movieWordLimit || 50;
             
             renderCategories(); 
             renderFullList(); 
@@ -572,8 +584,58 @@
             }
         }
 
+        // ===== Back button closes modals and selection mode instead of leaving the app =====
+        let modalStack = [];
+        let historySkip = 0;
+        let longPressFired = 0;
+
+        function pushHistoryToken(token) {
+            modalStack.push(token);
+            try { history.pushState({ appToken: token }, ''); } catch (e) {}
+        }
+
+        function openModalEl(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const wasOpen = el.style.display === 'flex';
+            el.style.display = 'flex';
+            if (!wasOpen) pushHistoryToken(id);
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+            const idx = modalStack.lastIndexOf(id);
+            if (idx !== -1) {
+                modalStack.splice(idx, 1);
+                historySkip++;
+                try { history.back(); } catch (e) {}
+            }
+        }
+
+        function pushSelectToken() { pushHistoryToken('__select'); }
+
+        function consumeSelectToken() {
+            const idx = modalStack.lastIndexOf('__select');
+            if (idx !== -1) {
+                modalStack.splice(idx, 1);
+                historySkip++;
+                try { history.back(); } catch (e) {}
+            }
+        }
+
+        window.addEventListener('popstate', function () {
+            if (historySkip > 0) { historySkip--; return; }
+            const token = modalStack.pop();
+            if (!token) return;
+            if (token === '__select') { exitSelectMode(false, true); return; }
+            const el = document.getElementById(token);
+            if (el) el.style.display = 'none';
+            if (token === 'editModal' || token === 'catModal') renderFullList();
+        });
+
         function openHistory() {
-            document.getElementById('historyModal').style.display = 'flex';
+            openModalEl('historyModal');
             renderHistory();
         }
 
@@ -658,6 +720,8 @@
             db.showSpeaker = document.getElementById('showSpeakerToggle').checked;
             let limit = parseInt(document.getElementById('newWordLimitInput').value);
             db.newWordLimit = (isNaN(limit) || limit < 1) ? 1 : limit;
+            let mlimit = parseInt(document.getElementById('movieLimitInput').value);
+            db.movieWordLimit = (isNaN(mlimit) || mlimit < 1) ? 50 : Math.min(mlimit, 2000);
             save();
             if (document.getElementById('tab-dictionary').classList.contains('active')) renderFullList();
             if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
@@ -793,6 +857,8 @@
                     if (selSet.has(w.id)) div.style.background = 'rgba(26,115,232,0.08)';
                     div.style.cursor = 'pointer';
                     div.onclick = () => toggleSel(w.id);
+                } else {
+                    attachRowLongPress(div, w.id);
                 }
                 fragment.appendChild(div);
             });
@@ -949,7 +1015,7 @@
             activeWordId = id; const w = db.words.find(w => w.id === id);
             document.getElementById('editWordTitle').innerText = w.en;
             updateEditStats(w);
-            document.getElementById('editModal').style.display = 'flex';
+            openModalEl('editModal');
             refreshEditView();
             const sug = await fetchGoogle(w.en);
             document.getElementById('googleSuggestions').innerHTML = sug.map(s => `<div class="chip" onclick="addEditVal('${s}')">${s} +</div>`).join('');
@@ -960,12 +1026,12 @@
         function addEditVal(v) { const w = db.words.find(w => w.id === activeWordId); if (!w.he.includes(v)) { w.he.push(v); save(); refreshEditView(); } }
         function removeEditVal(i) { const w = db.words.find(w => w.id === activeWordId); if (w.he.length > 1) { w.he.splice(i, 1); save(); refreshEditView(); } }
         function addManualToEdit() { const v = document.getElementById('manualEditInput').value.trim(); if (v) { addEditVal(v); document.getElementById('manualEditInput').value=''; } }
-        function closeEdit() { document.getElementById('editModal').style.display = 'none'; renderFullList(); }
+        function closeEdit() { closeModal('editModal'); renderFullList(); }
 
         function openDeleteDialog(id) {
             activeWordId = id; const w = db.words.find(w => w.id === id);
             document.getElementById('deleteModalText').innerText = w.en;
-            document.getElementById('deleteModal').style.display = 'flex';
+            openModalEl('deleteModal');
             const btnCat = document.getElementById('btnRemoveFromCat');
             if (currentFilter !== 'all' && db.categories[currentFilter]) {
                 btnCat.style.display = 'block';
@@ -974,10 +1040,10 @@
             document.getElementById('btnMoveToKnown').onclick = () => moveToKnown(id);
             document.getElementById('btnDeleteGlobal').onclick = () => { deleteWordCore(id); if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all'; save(); closeDeleteModal(); renderCategories(); renderFullList(); updateQuizSources(); };
         }
-        function closeDeleteModal() { document.getElementById('deleteModal').style.display = 'none'; }
+        function closeDeleteModal() { closeModal('deleteModal'); }
 
         function openCatModal(id) {
-            activeWordId = id; document.getElementById('catModal').style.display = 'flex';
+            activeWordId = id; openModalEl('catModal');
             const list = document.getElementById('catModalList'); list.innerHTML = '';
             db.categories.forEach((c, i) => {
                 const has = c.wordIds.includes(id);
@@ -985,7 +1051,7 @@
             });
         }
         function toggleInCat(i) { const c = db.categories[i]; if (c.wordIds.includes(activeWordId)) c.wordIds = c.wordIds.filter(id => id !== activeWordId); else c.wordIds.push(activeWordId); save(); openCatModal(activeWordId); }
-        function closeCatModal() { document.getElementById('catModal').style.display = 'none'; renderFullList(); }
+        function closeCatModal() { closeModal('catModal'); renderFullList(); }
 
         // ============ מילים שאני מכיר (Known words) ============
         let dictView = 'dict';
@@ -1008,19 +1074,52 @@
         }
 
         function toggleSelectMode() {
-            selMode = !selMode;
+            if (selMode) { exitSelectMode(false); return; }
+            selMode = true;
             selSet.clear();
+            pushSelectToken();
             updateBulkBar();
             if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
         }
 
-        function exitSelectMode(silent) {
+        function exitSelectMode(silent, fromPop) {
+            const wasOn = selMode;
             selMode = false;
             selSet.clear();
             updateBulkBar();
             if (!silent) {
                 if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
             }
+            if (wasOn && !fromPop) consumeSelectToken();
+        }
+
+        function attachRowLongPress(el, id) {
+            let timer = null;
+            const start = () => {
+                if (timer) return;
+                timer = setTimeout(() => {
+                    timer = null;
+                    longPressFired = Date.now();
+                    if (!selMode) {
+                        selMode = true;
+                        selSet.clear();
+                        pushSelectToken();
+                        if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
+                    }
+                    selSet.add(id);
+                    updateBulkBar();
+                    if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+                }, 450);
+            };
+            const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+            el.addEventListener('touchstart', start, { passive: true });
+            el.addEventListener('touchend', cancel);
+            el.addEventListener('touchmove', cancel);
+            el.addEventListener('touchcancel', cancel);
+            el.addEventListener('mousedown', start);
+            el.addEventListener('mouseup', cancel);
+            el.addEventListener('mouseleave', cancel);
+            el.addEventListener('contextmenu', (ev) => ev.preventDefault());
         }
 
         function updateBulkBar() {
@@ -1061,6 +1160,7 @@
         }
 
         function toggleSel(id) {
+            if (Date.now() - longPressFired < 800) return;
             if (selSet.has(id)) selSet.delete(id); else selSet.add(id);
             updateBulkBar();
             if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
@@ -1133,6 +1233,8 @@
                     div.style.cursor = 'pointer';
                     if (picked) div.style.background = 'rgba(26,115,232,0.08)';
                     div.onclick = () => toggleSel(w.id);
+                } else {
+                    attachRowLongPress(div, w.id);
                 }
                 const info = document.createElement('div');
                 info.style.flex = '1';
@@ -1287,7 +1389,7 @@
         
         function importDictionary(e) {
             const reader = new FileReader();
-            reader.onload = (ev) => { try { tempImportData = JSON.parse(ev.target.result); document.getElementById('importModal').style.display = 'flex'; } catch(err) { alert("קובץ לא תקין"); } };
+            reader.onload = (ev) => { try { tempImportData = JSON.parse(ev.target.result); openModalEl('importModal'); } catch(err) { alert("קובץ לא תקין"); } };
             if (e.target.files.length > 0) reader.readAsText(e.target.files[0]);
             e.target.value = '';
         }
@@ -1316,7 +1418,7 @@
                 save(); location.reload();
             }
         }
-        function closeImportModal() { document.getElementById('importModal').style.display = 'none'; tempImportData = null; }
+        function closeImportModal() { closeModal('importModal'); tempImportData = null; }
         function resetAllStats() { if (confirm("לאפס סטטיסטיקה לכל המילים?")) { db.words.forEach(w => { w.success = 0; w.fail = 0; }); save(); renderFullList(); alert("הסטטיסטיקה אופסה."); } }
         function clearAllData() { if (confirm("למחוק הכל?")) { localStorage.clear(); if (currentUser && firestore) { firestore.collection("users").doc(currentUser.uid).delete(); } location.reload(); } }
         function setQuizMode(m) { quizMode = m; document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.id === 'm-'+m)); setupQuiz(); }
@@ -1406,7 +1508,6 @@
                 const w = tok.replace(/^'+|'+$/g, '');
                 if (w.length < 2 || w.length > 28) return;
                 const lw = w.toLowerCase();
-                if (STOPWORDS.has(lw)) return;
                 if (/^(.)\1{2,}$/.test(lw)) return;
                 const rec = counts.get(lw) || { count: 0, lower: 0 };
                 rec.count++;
@@ -1433,6 +1534,7 @@
             document.getElementById('movieProgressCard').style.display = 'none';
             document.getElementById('movieMinCount').value = 1;
             document.getElementById('movieSkipNames').checked = true;
+            document.getElementById('movieSkipStopwords').checked = true;
             document.getElementById('movieSummaryCard').style.display = 'block';
             renderMoviePreview();
         }
@@ -1441,12 +1543,14 @@
             if (!movieParsed) return null;
             const minCount = Math.max(1, parseInt(document.getElementById('movieMinCount').value) || 1);
             const skipNames = document.getElementById('movieSkipNames').checked;
+            const skipStop = document.getElementById('movieSkipStopwords').checked;
             const dictByEn = new Map(db.words.map(w => [normalizeEn(w.en), w]));
             const knownSet = new Set((db.known || []).map(k => normalizeEn(k.en)));
-            const out = { minCount: minCount, skipNames: skipNames, newWords: [], existing: [], known: 0, names: 0, rare: 0, total: movieParsed.counts.size };
+            const out = { minCount: minCount, skipNames: skipNames, skipStop: skipStop, newWords: [], existing: [], known: 0, names: 0, rare: 0, stop: 0, total: movieParsed.counts.size };
             movieParsed.counts.forEach((rec, w) => {
                 const ex = dictByEn.get(w);
                 if (ex) { out.existing.push(ex); return; }
+                if (skipStop && STOPWORDS.has(w)) { out.stop++; return; }
                 if (knownSet.has(w)) { out.known++; return; }
                 if (skipNames && rec.lower === 0) { out.names++; return; }
                 if (rec.count < minCount) { out.rare++; return; }
@@ -1464,16 +1568,18 @@
                 'חדשות לתרגום: <strong>' + c.newWords.length + '</strong><br>' +
                 'כבר במילון, ייכנסו למקור כמו שהן: <strong>' + c.existing.length + '</strong><br>' +
                 'ברשימת המילים שאני מכיר, ידולגו: <strong>' + c.known + '</strong><br>' +
+                'מילות תפקוד נפוצות, ידולגו: <strong>' + c.stop + '</strong><br>' +
                 'שמות פרטיים, ידולגו: <strong>' + c.names + '</strong><br>' +
                 'מתחת לסף ההופעות: <strong>' + c.rare + '</strong>' +
-                (c.newWords.length > 40 ? '<br><span style="color:#888;">תרגום ' + c.newWords.length + ' מילים: החלק הראשון מהיר, והשלמת התרגום השני יכולה לקחת ' + Math.max(1, Math.round(c.newWords.length * 0.2 / 60)) + ' דקות בערך. אפשר לעצור באמצע ולשמור מה שתורגם.</span>' : '');
+                (c.newWords.length > (db.movieWordLimit || 50) ? '<br><span style="color:var(--warning);">יש ' + c.newWords.length + ' מילים חדשות והמכסה היא ' + (db.movieWordLimit || 50) + '. ייווצרו ' + (db.movieWordLimit || 50) + ' הראשונות לפי שכיחות, והרצה חוזרת של הקובץ תמשיך מהשאר. אפשר לשנות את המכסה <a href="#" onclick="goToSettings(); return false;" style="color:var(--primary);">בהגדרות</a>.</span>' : '') +
+                (c.newWords.length > 40 ? '<br><span style="color:#888;">תרגום ' + Math.min(c.newWords.length, db.movieWordLimit || 50) + ' מילים: החלק הראשון מהיר, והשלמת התרגום השני יכולה לקחת ' + Math.max(1, Math.round(Math.min(c.newWords.length, db.movieWordLimit || 50) * 0.2 / 60)) + ' דקות בערך. אפשר לעצור באמצע ולשמור מה שתורגם.</span>' : '');
             const preview = document.getElementById('moviePreview');
             if (!c.newWords.length) {
                 preview.innerHTML = '<span style="font-size:12px; color:#888;">אין מילים חדשות להוסיף.</span>';
             } else {
                 preview.innerHTML = c.newWords.slice(0, 60).map(w => '<span class="chip" style="cursor:default;">' + w.en + ' <small style="opacity:0.6;">' + w.count + '</small></span>').join('');
             }
-            document.getElementById('movieCreateBtn').disabled = (c.newWords.length === 0 && c.existing.length === 0);
+            document.getElementById('movieCreateBtn').disabled = (c.newWords.length === 0);
         }
 
         function resetMovieFlow() {
@@ -1542,7 +1648,7 @@
         async function createMovieDictionary() {
             const c = movieCandidates();
             if (!c) return;
-            if (!c.newWords.length && !c.existing.length) { alert('אין מה להוסיף.'); return; }
+            if (!c.newWords.length) { alert('אין מילים חדשות להוסיף מהקובץ הזה.'); return; }
             const name = (document.getElementById('movieSourceName').value || 'סרט').trim();
             document.getElementById('movieSummaryCard').style.display = 'none';
             document.getElementById('movieResultCard').style.display = 'none';
@@ -1554,8 +1660,9 @@
             moviePhase = 1;
             const myRun = ++movieRunId;
 
-            const queue = c.newWords.slice(0, 2000);
-            const capped = c.newWords.length > 2000;
+            const cap = Math.max(1, db.movieWordLimit || 50);
+            const queue = c.newWords.slice(0, cap);
+            const remaining = Math.max(0, c.newWords.length - queue.length);
             const results = new Map();
 
             // Phase 1: one request per 25 words, gives every word its main translation
@@ -1634,11 +1741,15 @@
                 newIds.push(id);
             });
             const allIds = c.existing.map(w => w.id).concat(newIds);
-            let catName = name || 'סרט';
-            let n = 2;
-            while (db.categories.some(x => x.name === catName)) { catName = (name || 'סרט') + ' (' + n + ')'; n++; }
-            db.categories.push({ name: catName, wordIds: allIds });
-            movieLastCatIndex = db.categories.length - 1;
+            const catName = name || 'סרט';
+            const existingCat = db.categories.find(x => x.name === catName);
+            if (existingCat) {
+                existingCat.wordIds = Array.from(new Set(existingCat.wordIds.concat(allIds)));
+                movieLastCatIndex = db.categories.indexOf(existingCat);
+            } else {
+                db.categories.push({ name: catName, wordIds: allIds });
+                movieLastCatIndex = db.categories.length - 1;
+            }
             save();
             renderCategories();
             renderFullList();
@@ -1648,12 +1759,19 @@
 
             document.getElementById('movieProgressCard').style.display = 'none';
             const rc = document.getElementById('movieResultCard');
-            let msg = 'נוצר מקור <strong>' + catName + '</strong> עם <strong>' + allIds.length + '</strong> מילים: ' + newIds.length + ' מילים חדשות ו-' + c.existing.length + ' מילים שהיו כבר במילון.';
+            let msg;
+            if (existingCat) {
+                msg = 'נוספו <strong>' + newIds.length + '</strong> מילים למקור הקיים <strong>' + catName + '</strong>, שעכשיו יש בו ' + db.categories[movieLastCatIndex].wordIds.length + ' מילים.';
+            } else {
+                msg = 'נוצר מקור <strong>' + catName + '</strong> עם <strong>' + allIds.length + '</strong> מילים: ' + newIds.length + ' מילים חדשות ו-' + c.existing.length + ' מילים שהיו כבר במילון.';
+            }
             if (untranslated) msg += '<br><span style="color:var(--warning);">' + untranslated + ' מילים לא קיבלו תרגום — אפשר להשלים אותן בעריכה במילון.</span>';
-            if (capped) msg += '<br><span style="color:var(--warning);">הקובץ הכיל יותר מ-2000 מילים חדשות, ולכן נוספו 2000 הראשונות לפי שכיחות.</span>';
+            if (remaining) msg += '<br><span style="color:var(--warning);">נשארו ' + remaining + ' מילים חדשות שלא נכנסו (המכסה היא ' + cap + '). הרצה חוזרת של אותו קובץ תמשיך מהן, ואפשר גם להעלות את המכסה בהגדרות.</span>';
             document.getElementById('movieResultText').innerHTML = msg;
             rc.style.display = 'block';
         }
+
+        function goToSettings() { showTab('settings', document.getElementById('nav-settings')); }
 
         function goToMovieSource() {
             if (movieLastCatIndex !== null && db.categories[movieLastCatIndex]) {
