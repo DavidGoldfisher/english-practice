@@ -1,0 +1,2343 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>English Practice BETA</title>
+    
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#e8710a">
+    <meta name="apple-mobile-web-app-title" content="English BETA">
+    <link rel="icon" type="image/png" href="icons/icon-192.png">
+    <meta name="mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+
+    <!-- Firebase SDK 10.7.1, kept in this repository so that the app can open offline (see sw.js) -->
+    <script src="../vendor/firebase-10.7.1/firebase-app-compat.js"></script>
+    <script src="../vendor/firebase-10.7.1/firebase-auth-compat.js"></script>
+    <script src="../vendor/firebase-10.7.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root { 
+            --primary: #1a73e8; --bg: #f1f3f4; --card-bg: #ffffff; --text: #202124; 
+            --secondary: #34a853; --error: #d93025; --warning: #f29900; --border: #e0e0e0;
+        }
+        [data-theme="dark"] {
+            --primary: #8ab4f8; --bg: #202124; --card-bg: #303134; --text: #e8eaed;
+            --secondary: #81c995; --error: #f28b82; --warning: #fdd663; --border: #5f6368;
+        }
+
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding-bottom: 90px; transition: 0.3s; }
+        
+        .nav-bar { 
+            position: fixed; bottom: 0; left: 0; width: 100%; height: 60px;
+            background: var(--card-bg); display: flex; 
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1); 
+            border-top: 1px solid var(--border);
+            z-index: 9999; 
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .nav-item { 
+            flex: 1; display: flex; align-items: center; justify-content: center; 
+            font-weight: bold; color: #888; cursor: pointer; transition: 0.2s; 
+            border-top: 3px solid transparent; user-select: none;
+        }
+        .nav-item.active { color: var(--primary); border-top-color: var(--primary); background: rgba(26,115,232,0.05); }
+        
+        .container { padding: 15px; display: flex; flex-direction: column; align-items: center; max-width: 600px; margin: 0 auto; }
+        .header-row { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 20px; }
+        .card { background: var(--card-bg); padding: 18px; border-radius: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); width: 100%; margin-bottom: 15px; box-sizing: border-box; transition: 0.3s; }
+        
+        input[type="text"], select { width: 100%; padding: 12px; margin: 8px 0; border: 2px solid var(--border); border-radius: 10px; box-sizing: border-box; font-size: 16px; background: var(--card-bg); color: var(--text); }
+        input:focus { border-color: var(--primary); outline: none; }
+        
+        button { width: 100%; padding: 12px; border: none; border-radius: 10px; background: var(--primary); color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 5px; transition: 0.2s; }
+        button:active { transform: scale(0.98); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        
+        .icon-btn { background: none; border: none; cursor: pointer; font-size: 18px; padding: 5px; color: var(--primary); width: auto; margin: 0; }
+        .word-item { border-bottom: 1px solid var(--border); padding: 12px 0; display: flex; justify-content: space-between; align-items: center; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+        
+        .chip { background: var(--bg); color: var(--text); padding: 5px 12px; border-radius: 20px; font-size: 13px; border: 1px solid var(--border); cursor: pointer; display: inline-block; margin: 2px; }
+        .chip.selected { background: var(--secondary); color: white; border-color: var(--secondary); }
+        
+        .mode-selector { display: flex; background: var(--border); border-radius: 12px; padding: 4px; margin-bottom: 10px; }
+        .mode-btn { background: none; color: var(--text); font-size: 12px; padding: 8px; flex: 1; border-radius: 8px; border: none; margin: 0; }
+        .mode-btn.active { background: var(--card-bg); color: var(--primary); box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: none; z-index: 2000; justify-content: center; align-items: center; backdrop-filter: blur(3px); }
+        .modal-content { background: var(--card-bg); width: 95%; max-width: 500px; border-radius: 20px; padding: 0; max-height: 90vh; box-shadow: 0 10px 25px rgba(0,0,0,0.2); display: flex; flex-direction: column; overflow: hidden; }
+        .modal-fixed-top { padding: 20px 20px 10px 20px; flex-shrink: 0; border-bottom: 1px solid var(--border); z-index: 2; background: var(--card-bg); }
+        .modal-scroll-area { padding: 0 20px 20px 20px; flex-grow: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+        .option-btn { background: var(--card-bg); border: 2px solid var(--border); color: var(--text); margin-bottom: 10px; width: 100%; padding: 15px; border-radius: 12px; font-weight: bold; text-align: center; font-size: 16px; }
+        
+        .stat-badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; margin-right: 5px; white-space: nowrap; }
+        .stat-good { background: #e6f4ea; color: var(--secondary); }
+        .stat-bad { background: #fce8e6; color: var(--error); }
+        
+        .speaker { font-size: 18px; margin-left: 5px; cursor: pointer; vertical-align: middle; }
+        .dict-controls { display:flex; gap:5px; align-items:center; }
+        .sort-select { font-size:12px; padding:6px; width:auto; margin:0; background:var(--bg); border:none; border-radius:8px; color:var(--text); }
+        
+        .tab-content { display: none; width: 100%; animation: fadein 0.2s; }
+        .tab-content.active { display: block; }
+        @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+        .setting-row { display: flex; align-items: center; margin-bottom: 15px; padding: 10px; background: var(--bg); border-radius: 10px; }
+        .setting-row label { flex: 1; margin-right: 10px; font-size: 14px; }
+        .setting-row input[type="checkbox"] { width: 22px; height: 22px; margin: 0; cursor: pointer; }
+        .setting-row input[type="number"] { width: 60px; text-align: center; font-weight: bold; }
+        
+        .edit-stats { background: var(--bg); padding: 10px; border-radius: 10px; margin-bottom: 15px; text-align: center; font-size: 14px; }
+        .chart-container { width: 100%; height: 180px; margin: 10px 0; border: 1px solid var(--border); border-radius: 8px; padding: 5px; position: relative; background: var(--bg); }
+        
+        .history-table { width: 100%; border-collapse: collapse; margin-top: 0; font-size: 13px; }
+        .history-table th { position: sticky; top: 0; background: var(--card-bg); z-index: 10; border-bottom: 2px solid var(--border); padding: 10px 5px; text-align: center; }
+        .history-table td { text-align: center; padding: 8px; border-bottom: 1px solid var(--border); }
+        
+        .clean-all-btn { background: var(--error); color: white; border: none; padding: 3px 8px; border-radius: 4px; font-size: 10px; cursor: pointer; width: auto; margin: 0; line-height: 1.2; }
+
+        svg { width: 100%; height: 100%; font-size: 10px; font-family: sans-serif; }
+        .axis { stroke: #888; stroke-width: 1; }
+        .chart-label { fill: #888; text-anchor: middle; }
+        .graph-line { fill: none; stroke: var(--primary); stroke-width: 2; }
+        .graph-dot { fill: var(--primary); }
+    </style>
+</head>
+<body>
+
+    <!-- Firebase Auth Login Overlay -->
+    <div id="authOverlay" class="modal" style="display:none; background: var(--bg); z-index: 10001; flex-direction:column; justify-content:center; align-items:center;">
+        <div class="card" style="max-width:350px; text-align:center; padding: 40px 20px;">
+            <div style="font-size: 50px; margin-bottom: 10px;">🌍</div>
+            <h2 style="color:var(--primary); font-size: 28px; margin-top:0; margin-bottom: 5px;">English Practice</h2>
+            <p style="font-size:14px; color:#888; margin-bottom:25px;">סנכרון מלא בענן כדי שהמילון שלך יהיה זמין מכל מכשיר.</p>
+            
+            <button onclick="loginWithGoogle()" style="background:#4285F4; font-size:16px; margin-bottom:15px; padding:15px; border-radius: 30px;">
+                התחבר עם Google
+            </button>
+            <button onclick="continueAsGuest()" style="background:transparent; color:var(--text); border:1px solid var(--border); box-shadow:none; border-radius: 30px;">
+                המשך כאורח (מקומי בלבד)
+            </button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="header-row">
+            <h2 style="color: var(--primary); margin: 0;">English Practice <span style="background:#e8710a; color:#fff; font-size:12px; padding:3px 8px; border-radius:10px; vertical-align:middle;">BETA</span></h2>
+            <button onclick="toggleTheme()" class="icon-btn" style="font-size:20px;">🌗</button>
+        </div>
+
+        <div id="tab-practice" class="tab-content active">
+            <div class="card">
+                <label style="font-size: 12px;">בחר מקור:</label>
+                <select id="quizSource" onchange="currentQuizSource = this.value; setupQuiz();"></select>
+                
+                <div class="mode-selector">
+                    <button class="mode-btn" id="m-en-he" onclick="setQuizMode('en-he')">ENG-HEB</button>
+                    <button class="mode-btn" id="m-he-en" onclick="setQuizMode('he-en')">HEB-ENG</button>
+                    <button class="mode-btn active" id="m-rand" onclick="setQuizMode('rand')">משולב 🎲</button>
+                </div>
+
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:15px; padding-top:10px; border-top:1px solid var(--border);">
+                    <div style="display:flex; flex-direction:column;">
+                        <span id="scoreCounter" style="font-weight:bold; font-size:14px; color:var(--text);">רצף נכון: 0</span>
+                        <span id="sessionStats" style="font-size:12px; color:#888;">(0/0) 0%</span>
+                    </div>
+                    <div style="display:flex; gap:5px;">
+                        <button onclick="openHistory()" style="background:none; border:1px solid var(--border); color:var(--text); font-size:12px; padding:4px 10px; width:auto; margin:0;">📜 היסטוריה</button>
+                        <button onclick="resetSession()" style="background:none; border:1px solid var(--border); color:var(--text); font-size:12px; padding:4px 10px; width:auto; margin:0;">אפס</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="learnCard" class="card" style="padding:12px 18px;">
+                <div id="learnStatus" style="font-size:12px; color:#888; text-align:center;"></div>
+                <button id="recBtn" onclick="openRecommendations()" style="display:none; margin-top:10px; padding:10px; font-size:14px; background:var(--secondary); color:#202124;"></button>
+            </div>
+
+            <div id="quizSection" class="card">
+                <h2 id="questionText" style="text-align:center; margin: 20px 0; font-size:28px;">טוען...</h2>
+                <div id="error-display" style="color:red; text-align:center;"></div>
+                
+                <div style="text-align:center; margin-bottom:15px;">
+                   <span id="quizSpeaker" class="icon-btn" style="font-size:24px; display:none;" onclick="speakCurrentQuestion()">🔊</span>
+                </div>
+                <div id="quizOptions"></div>
+                <div id="feedback" style="text-align:center; font-weight:bold; margin:15px; min-height:40px;"></div>
+                <button onclick="setupQuiz()" style="background:var(--border); color:var(--text);">דלג / הבא</button>
+            </div>
+        </div>
+
+        <div id="tab-dictionary" class="tab-content">
+            <div class="mode-selector" style="margin-bottom:12px;">
+                <button class="mode-btn active" id="v-dict" onclick="setDictView('dict')">📚 המילון</button>
+                <button class="mode-btn" id="v-known" onclick="setDictView('known')">✅ מילים שאני מכיר</button>
+            </div>
+
+            <div id="bulkBar" class="card" style="display:none; padding:12px; position:sticky; top:0; z-index:700;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <strong id="bulkCount" style="font-size:14px;">נבחרו 0</strong>
+                    <div style="display:flex; gap:12px; align-items:center;">
+                        <span id="bulkSelectAll" onclick="toggleSelectAll()" style="font-size:12px; color:var(--primary); cursor:pointer;">בחר הכל</span>
+                        <span onclick="exitSelectMode()" style="font-size:12px; color:#888; cursor:pointer;">סיום</span>
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button id="bulkAction1" onclick="bulkApply('move')" style="background:var(--secondary); color:#202124; font-size:13px; margin:0; padding:10px 6px;">העבר למילים שאני מכיר</button>
+                    <button id="bulkAction2" onclick="bulkApply('delete')" style="background:var(--error); font-size:13px; margin:0; padding:10px 6px;">מחק</button>
+                </div>
+            </div>
+
+            <div class="card" id="quickAddCard">
+                <h3>הוספה מהירה</h3>
+                <div style="display:flex; gap:10px;">
+                    <input type="text" id="wordInput" placeholder="מילה באנגלית..." onkeypress="if(event.key === 'Enter') translateNewWord()">
+                </div>
+                <button onclick="translateNewWord()">חפש בגוגל 🔍</button>
+                
+                <div id="addArea" style="display:none; margin-top:15px; border-top:1px solid var(--border); padding-top:15px;">
+                    <div style="display:flex; justify-content:space-between;">
+                        <span class="toggle-link" id="toggleAllBtn" onclick="toggleAllAdd()" style="color:var(--primary); cursor:pointer; font-size:12px;">בחר הכל</span>
+                        <span class="icon-btn" id="addSpeakerBtn" onclick="speakText(document.getElementById('wordInput').value)">🔊 שמע</span>
+                    </div>
+                    <div id="addOptionsList" class="he-chips" style="margin:10px 0;"></div>
+                    <input type="text" id="manualAddInput" placeholder="תרגום ידני..." onkeypress="if(event.key === 'Enter') confirmAdd()">
+                    <button class="secondary-btn" onclick="confirmAdd()">שמור למילון ✅</button>
+                </div>
+            </div>
+
+            <div class="card" id="catCard">
+                <h3>ניהול קטגוריות</h3>
+                <div style="display:flex; gap:5px;">
+                    <input type="text" id="newCatInput" placeholder="קטגוריה חדשה..." style="margin:0;">
+                    <button onclick="addCategory()" style="width: auto; padding: 0 15px;">+</button>
+                </div>
+                <div id="categoryList" style="margin-top:10px; display:flex; flex-wrap:wrap; gap:5px;"></div>
+            </div>
+
+            <div class="card" id="dictListCard">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <h3 id="dictTitle" style="margin:0;">המילון</h3>
+                        <span id="dictSelectBtn" onclick="toggleSelectMode()" style="font-size:12px; color:var(--primary); cursor:pointer; white-space:nowrap;">בחירה</span>
+                    </div>
+                    <div class="dict-controls">
+                        <select id="sortSelect" onchange="changeSort(this.value)" class="sort-select" title="סדר מיון">
+                            <option value="abc">🔤 A-Z</option>
+                            <option value="date">🕒 חדש</option>
+                        </select>
+                        <input type="text" id="searchDict" placeholder="חפש..." oninput="renderFullList()" style="width:100px; font-size:12px; padding:6px; margin:0;">
+                    </div>
+                </div>
+                <div id="fullWordList" style="margin-top:5px;"></div>
+            </div>
+
+            <div class="card" id="knownCard" style="display:none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <h3 style="margin:0;">מילים שאני מכיר <span id="knownCount" style="font-size:13px; color:#888; font-weight:normal;"></span></h3>
+                        <span id="knownSelectBtn" onclick="toggleSelectMode()" style="font-size:12px; color:var(--primary); cursor:pointer; white-space:nowrap;">בחירה</span>
+                    </div>
+                </div>
+                <input type="text" id="knownInput" placeholder="מילה באנגלית..." onkeypress="if(event.key === 'Enter') addKnownWord()">
+                <div style="display:flex; gap:5px; align-items:center;">
+                    <input type="text" id="knownHeInput" placeholder="תרגום (לא חובה)" style="margin:0;" onkeypress="if(event.key === 'Enter') addKnownWord()">
+                    <button onclick="addKnownWord()" style="width:auto; padding:0 16px; margin:0;">+</button>
+                </div>
+                <p style="font-size:11px; color:#888; margin:8px 0 0 0;">מילים ברשימה הזו לא מופיעות בתרגול. אפשר להוסיף כאן ישירות, או להעביר לכאן מילים מהמילון (במחיקה או בסימון כמה מילים).</p>
+                <div id="knownList" style="margin-top:10px; max-height:62vh; overflow-y:auto;"></div>
+            </div>
+        </div>
+
+        <div id="tab-movie" class="tab-content">
+            <div class="card">
+                <h3 style="margin-top:0;">מילון מתוך סרט 🎬</h3>
+                <p style="font-size:12px; color:#888; margin-top:0;">טוען קובץ כתוביות באנגלית, עובר על כל המילים, ובונה מקור תרגול עם המילים שאתה לא מכיר ועד שני תרגומים לכל מילה.</p>
+                <input type="file" id="subFileInput" accept=".srt,.vtt,.ass,.ssa,.sub,.txt,.mp4,.mkv,.avi,.mov,.m4v,.webm,video/*" style="display:none" onchange="handleSubtitleFile(event)">
+                <button onclick="document.getElementById('subFileInput').click()">📂 בחר קובץ כתוביות</button>
+                <p style="font-size:11px; color:#888; margin-top:8px;">קבצי כתוביות: srt, vtt, ass, ssa, sub, txt. קובץ סרט (mp4/mkv) אי אפשר לקרוא בדפדפן, צריך להוציא ממנו את הכתוביות.</p>
+                <div id="movieFileInfo" style="font-size:12px; margin-top:6px; line-height:1.6;"></div>
+            </div>
+
+            <div id="movieSummaryCard" class="card" style="display:none;">
+                <h3 style="margin-top:0;">מה נמצא בקובץ</h3>
+                <label style="font-size:12px;">שם המקור</label>
+                <input type="text" id="movieSourceName">
+                <div id="movieStats" style="font-size:13px; line-height:1.9; margin:10px 0;"></div>
+                <div class="setting-row" style="margin-bottom:10px;">
+                    <label for="movieMinCount">הצג מילים שמופיעות לפחות (מס' פעמים)</label>
+                    <input type="number" id="movieMinCount" min="1" max="20" value="1" onchange="renderMoviePreview()" style="width:60px;">
+                </div>
+                <div class="setting-row" style="margin-bottom:10px;">
+                    <label for="movieSkipNames">התעלם משמות פרטיים (מילים שמופיעות תמיד באות גדולה)</label>
+                    <input type="checkbox" id="movieSkipNames" checked onchange="renderMoviePreview()">
+                </div>
+                <div class="setting-row" style="margin-bottom:10px;">
+                    <label for="movieSkipStopwords">התעלם ממילות תפקוד נפוצות (the, and, was...)</label>
+                    <input type="checkbox" id="movieSkipStopwords" checked onchange="renderMoviePreview()">
+                </div>
+                <div style="font-size:12px; color:#888; margin-bottom:6px;">תצוגה מקדימה של המילים הנפוצות:</div>
+                <div id="moviePreview" class="he-chips" style="max-height:190px; overflow-y:auto;"></div>
+                <button id="movieCreateBtn" onclick="createMovieDictionary()" style="margin-top:14px;">צור מילון לסרט</button>
+                <button onclick="resetMovieFlow()" style="background:var(--border); color:var(--text); margin-top:8px;">ביטול</button>
+            </div>
+
+            <div id="movieProgressCard" class="card" style="display:none;">
+                <h3 style="margin-top:0;">מתרגם את המילים...</h3>
+                <div style="background:var(--bg); border-radius:8px; height:14px; overflow:hidden; margin:10px 0;">
+                    <div id="movieProgressBar" style="background:var(--secondary); height:100%; width:0%; transition:width 0.2s;"></div>
+                </div>
+                <p id="movieProgressText" style="font-size:13px; text-align:center; margin:0;">מתחיל...</p>
+                <button id="movieCancelBtn" onclick="cancelMovieRun()" style="background:var(--border); color:var(--text); margin-top:12px;">ביטול</button>
+            </div>
+
+            <div id="movieResultCard" class="card" style="display:none;">
+                <h3 style="margin-top:0;">מוכן ✅</h3>
+                <p id="movieResultText" style="font-size:14px; line-height:1.7;"></p>
+                <button onclick="goToMovieSource()">פתח את המקור במילון</button>
+            </div>
+        </div>
+
+        <div id="tab-settings" class="tab-content">
+            <div class="card">
+                <h3 style="margin-top: 0;">חשבון וסנכרון בענן ☁️</h3>
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <p id="userInfoDisplay" style="font-size:13px; color:#555; margin: 0;">טוען סטטוס...</p>
+                </div>
+                <button id="logoutBtn" onclick="logoutFirebase()" style="background:var(--border); color:var(--text); margin-top:15px; display:none;">התנתק מהחשבון</button>
+                <button id="loginBtnSettings" onclick="document.getElementById('authOverlay').style.display='flex'" style="background:var(--primary); margin-top:15px; display:none;">התחבר לשמירה בענן</button>
+            </div>
+
+            <div class="card" id="installCard">
+                <h3>התקנת האפליקציה</h3>
+                <p id="installHelp" style="font-size:13px; color:#888; margin:0;"></p>
+                <button id="installBtn" onclick="installApp()" style="margin-top:15px; display:none;">📲 התקן במכשיר הזה</button>
+            </div>
+
+            <div class="card">
+                <h3>הגדרות תצוגה ושמע</h3>
+                <div class="setting-row">
+                    <label for="autoAdvanceToggle">מעבר אוטומטי לשאלה הבאה</label>
+                    <input type="checkbox" id="autoAdvanceToggle" onchange="saveSettings()">
+                </div>
+                <div class="setting-row">
+                    <label for="autoSpeakToggle">🔊 הקראה אוטומטית (שאלה/משוב)</label>
+                    <input type="checkbox" id="autoSpeakToggle" onchange="saveSettings()">
+                </div>
+                <div class="setting-row">
+                    <label for="showSpeakerToggle">👁️ הצג רמקול להשמעה ידנית</label>
+                    <input type="checkbox" id="showSpeakerToggle" onchange="saveSettings()">
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>הגדרות למידה</h3>
+                <div class="setting-row">
+                    <label for="newWordLimitInput">הגדר מילה כ"חדשה" עד (מס' חזרות):</label>
+                    <input type="number" id="newWordLimitInput" min="1" max="50" onchange="saveSettings()">
+                </div>
+                <div class="setting-row">
+                    <label for="movieLimitInput">מכסת מילים חדשות בכל יצירת מילון מסרט</label>
+                    <input type="number" id="movieLimitInput" min="1" max="2000" onchange="saveSettings()">
+                </div>
+                <p style="font-size:11px; color:#888; margin-top:5px;">אם בקובץ יש יותר מילים חדשות מהמכסה, ייכנסו הראשונות לפי שכיחות. הרצה חוזרת של אותו קובץ ממשיכה מהמילים שלא נכנסו.</p>
+                <p style="font-size:11px; color:#888; margin-top:5px;">מילים "חדשות" נכנסות לתרגול בהדרגה. מהרגע שמילה חדשה הופיעה, היא חוזרת בתדירות גבוהה מאוד עד מספר החזרות הזה. אחר כך התדירות שלה במאגר היומי נקבעת לפי אחוז ההצלחה: ככל שהאחוז נמוך יותר, היא מופיעה יותר.</p>
+            </div>
+
+            <div class="card">
+                <h3>מאגר יומי והשהיה</h3>
+                <div class="setting-row">
+                    <label for="recPercentInput">אחוז תשובות נכונות להמלצה</label>
+                    <input type="number" id="recPercentInput" min="1" max="100" onchange="saveSettings()">
+                </div>
+                <div class="setting-row">
+                    <label for="recMinAskedInput">כמה פעמים לפחות המילה נשאלה</label>
+                    <input type="number" id="recMinAskedInput" min="1" max="100" onchange="saveSettings()">
+                </div>
+                <p style="font-size:11px; color:#888; margin-top:5px;">שני התנאים נבדקים יחד על שלושת הימים האחרונים שבהם תרגלת את המילה. מילה שעומדת בהם מומלצת להשהיה, ועוברת רק אחרי שאישרת.</p>
+                <p style="font-size:11px; color:#888; margin-top:5px;">מילה מושהית חוזרת אחרי 3 ימים, ובהמשך אחרי שבוע, שבועיים וחודש. טעות מחזירה אותה למאגר היומי.</p>
+            </div>
+
+            <div class="card">
+                <h3>ניהול נתונים מקומיים</h3>
+                <p style="font-size:12px; color:#888;">ניתן לייבא את המילון הקיים שלך כדי שיסתנכרן אוטומטית לענן.</p>
+                <button onclick="document.getElementById('fileIn').click()" style="background:var(--secondary);">📂 ייבוא לתוך הענן (מיזוג / החלפה)</button>
+                <button onclick="exportDictionary()" style="background:var(--border); color:var(--text); margin-top:10px;">📥 ייצוא לגיבוי למחשב</button>
+                <input type="file" id="fileIn" style="display:none" onchange="importDictionary(event)">
+                <hr style="margin:20px 0; border:0; border-top:1px solid var(--border);">
+                <button onclick="resetAllStats()" style="background:var(--warning); color:#333; margin-bottom:10px;">📊 איפוס סטטיסטיקת הצלחות</button>
+                <button onclick="clearAllData()" style="background:var(--error);">🗑️ מחיקת כל הנתונים</button>
+            </div>
+
+            <div class="card">
+                <h3>אודות וצור קשר</h3>
+                <p style="margin:5px 0; font-size:14px;">פותח ע"י <strong>דוד גולדפישר</strong></p>
+                <div style="display:flex; gap:10px; margin-top:15px;">
+                    <button onclick="window.open('https://wa.me/972528109862', '_blank')" style="background:#25D366; flex:1; border:none;">WhatsApp 🟢</button>
+                    <button onclick="window.open('mailto:Goldidavid1@gmail.com')" style="background:#EA4335; flex:1; border:none;">Email 📧</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="nav-bar">
+        <div class="nav-item active" id="nav-practice" onclick="showTab('practice', this)">🎓 תרגול</div>
+        <div class="nav-item" id="nav-dictionary" onclick="showTab('dictionary', this)">📚 מילון</div>
+        <div class="nav-item" id="nav-movie" onclick="showTab('movie', this)">🎬 סרט</div>
+        <div class="nav-item" id="nav-settings" onclick="showTab('settings', this)">⚙️ הגדרות</div>
+    </div>
+
+    <div id="historyModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-fixed-top">
+                <h3 style="margin:0 0 10px 0;">היסטוריית רצפים</h3>
+                <div class="chart-container" id="historyChart"></div>
+                <p style="text-align:center; font-size:11px; color:#888; margin:5px 0;">גרף שיפור (ציר Y: ציון, ציר X: מס' משחק)</p>
+                <button onclick="closeModal('historyModal')" style="background:var(--border); color:var(--text); width:100%; margin-top:10px;">סגור</button>
+            </div>
+            <div class="modal-scroll-area">
+                <table class="history-table">
+                    <thead>
+                        <tr><th>#</th><th>תאריך</th><th>רצף</th><th><button onclick="clearHistory()" class="clean-all-btn">נקה<br>הכל</button></th></tr>
+                    </thead>
+                    <tbody id="historyList"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="editModal" class="modal">
+        <div class="modal-content" style="padding:25px; overflow-y:auto; display:block;">
+            <h3 id="editWordTitle" style="margin-top:0;">עריכה</h3>
+            <div class="edit-stats">
+                <div>סטטיסטיקה: <span id="wordStatsDisplay"></span></div>
+                <button onclick="resetCurrentWordStats()" style="background:none; color:var(--primary); border:1px solid var(--primary); padding:5px 10px; font-size:12px; margin-top:5px; width:auto;">אפס סטטיסטיקה</button>
+            </div>
+            <div class="edit-stats">
+                <label for="editLevel">תדירות תרגול</label>
+                <select id="editLevel" onchange="changeEditLevel(this.value)"></select>
+                <div id="editLearnInfo" style="font-size:12px; color:#888;"></div>
+            </div>
+            <div class="edit-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="edit-col" style="background:var(--bg); padding:10px; border-radius:10px;"><h4>שלך</h4><div id="currentTranslations"></div></div>
+                <div class="edit-col" style="background:var(--bg); padding:10px; border-radius:10px;"><h4>גוגל</h4><div id="googleSuggestions"></div></div>
+            </div>
+            <input type="text" id="manualEditInput" placeholder="הוסף..." onkeypress="if(event.key === 'Enter') addManualToEdit()">
+            <button class="secondary-btn" onclick="addManualToEdit()">הוסף</button>
+            <button onclick="closeEdit()" style="background:var(--border); color:var(--text); margin-top:10px;">סגור</button>
+        </div>
+    </div>
+
+    <div id="recModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-fixed-top">
+                <h3 style="margin:0 0 5px 0;">מילים מומלצות להשהיה</h3>
+                <p style="font-size:12px; color:#888; margin:0;">מילה מסומנת תעבור להשהיה. מילה לא מסומנת תישאר בקצב הנוכחי, ותומלץ שוב רק אחרי תרגול נוסף.</p>
+            </div>
+            <div class="modal-scroll-area" id="recList"></div>
+            <div style="padding:10px 20px 20px 20px; border-top:1px solid var(--border);">
+                <button id="recApplyBtn" onclick="applyRecommendations()"></button>
+                <button onclick="closeModal('recModal')" style="background:var(--border); color:var(--text);">אחליט אחר כך</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="catModal" class="modal"><div class="modal-content" style="padding:25px; display:block;"><h3>שיוך לקטגוריה</h3><div id="catModalList"></div><button onclick="closeCatModal()" style="background:var(--border); color:var(--text); margin-top:15px;">סגור</button></div></div>
+    <div id="deleteModal" class="modal"><div class="modal-content" style="padding:25px; text-align:center; display:block;"><h3 style="color:var(--error);">מחיקה</h3><p id="deleteModalText"></p><div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;"><button id="btnRemoveFromCat" style="background:var(--warning); color:#333;">הסר מהקטגוריה</button><button id="btnMoveToKnown" style="background:var(--secondary); color:#202124;">✅ העבר למילים שאני מכיר</button><button id="btnDeleteGlobal" style="background:var(--error);">מחק מהמילון</button><button onclick="closeDeleteModal()" style="background:var(--border); color:var(--text);">ביטול</button></div></div></div>
+
+    <div id="importModal" class="modal">
+        <div class="modal-content" style="text-align:center; padding:25px; display:block;">
+            <h3 style="margin-top:0;">בחירת סוג ייבוא</h3>
+            <p>נמצא קובץ גיבוי. כיצד תרצה לטעון אותו?</p>
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;">
+                <button onclick="executeImport('merge')" style="background:var(--primary);">➕ מיזוג (הוספה לקיים)</button>
+                <button onclick="executeImport('replace')" style="background:var(--error);">⚠️ החלפה (מחיקת הקיים)</button>
+                <button onclick="closeImportModal()" style="background:var(--border); color:var(--text);">ביטול</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // ======================= FIREBASE CONFIGURATION ==========================
+        // =========================================================================
+		const firebaseConfig = {
+		  apiKey: ""
+		};
+        
+        // =========================================================================
+
+        const DB_KEY = 'EnglishAppBeta_V8_Pro';
+        const GUEST_KEY = 'EnglishAppBeta_Guest';
+        const DB_DEFAULTS = { theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, recPercent: 85, recMinAsked: 8 };
+        // Snapshot of the data as it was when this device last synced: { uid, json }.
+        // Comparing against it tells "deleted here" apart from "added elsewhere".
+        // It is stored in the same localStorage entry as the data, so the two always match.
+        let syncBase = null;
+        let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, recPercent: 85, recMinAsked: 8, history: [] };
+        let storageAvailable = true;
+
+        try {
+            if (typeof localStorage === 'undefined') throw new Error();
+            const localObj = localStorage.getItem(DB_KEY);
+            if (localObj) {
+                db = JSON.parse(localObj);
+                if (db._sync) { syncBase = db._sync; delete db._sync; }
+                if (!db.words) db.words = [];
+                if (!db.categories) db.categories = [];
+                if (!db.history) db.history = [];
+                if (!db.known) db.known = [];
+                if (db.movieWordLimit === undefined) db.movieWordLimit = 50;
+            }
+        } catch(e) {
+            storageAvailable = false;
+        }
+        
+        let quizMode = 'rand', currentFilter = 'all', activeWordId = null, score = 0, currentQuestionEn = "";
+        let sessionCorrect = 0, sessionTotal = 0;
+        let tempImportData = null;
+        let currentQuizSource = 'all'; 
+        let isProcessing = false;
+        let currentQuestionAttempted = false;
+
+        let auth = null, firestore = null;
+        let currentUser = null;
+        let isGuest = false;
+        let saveTimeout = null;
+
+        function saveLocal() {
+            if (!storageAvailable) return;
+            try {
+                localStorage.setItem(DB_KEY, JSON.stringify(syncBase ? { ...db, _sync: syncBase } : db));
+            } catch(e) {
+                // Not enough room for the sync snapshot: the data itself matters more
+                try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch(e2) {}
+            }
+        }
+
+        function save() { 
+            saveLocal();
+            if (currentUser && !isGuest && firestore) {
+                clearTimeout(saveTimeout);
+                saveTimeout = setTimeout(syncWithCloud, 1000);
+            }
+        }
+
+        // ===== Cloud sync: three-way merge of (last synced, this device, cloud) =====
+        function cloneData(o) { return JSON.parse(JSON.stringify(o)); }
+
+        // Firestore does not keep key order, so compare with sorted keys
+        function stableJson(v) {
+            return JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x))
+                ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x);
+        }
+        function sameData(a, b) { return stableJson(a) === stableJson(b); }
+
+        function mergeValue(base, local, remote) {
+            if (local === undefined) return remote;
+            if (remote === undefined) return local;
+            if (base === undefined) return remote;
+            return sameData(local, base) ? remote : local;
+        }
+
+        // Keys that should exist after the merge: a deletion on either side wins, an addition on either side is kept
+        function mergeKeys(base, local, remote) {
+            const b = new Set(base), l = new Set(local), r = new Set(remote);
+            return [...new Set([...remote, ...local])].filter(k => b.has(k) ? (l.has(k) && r.has(k)) : true);
+        }
+
+        function wordsByKey(list) {
+            const map = new Map();
+            (list || []).forEach(w => {
+                if (!w || !w.en) return;
+                const key = normalizeEn(w.en);
+                const ex = map.get(key);
+                if (ex) ex.he = Array.from(new Set([...ex.he, ...(w.he || [])]));
+                else map.set(key, { ...w, he: [...(w.he || [])] });
+            });
+            return map;
+        }
+
+        // Answers per day, { 'YYYY-MM-DD': [correct, wrong] }, add up like the totals below
+        function mergeDays(base, local, remote) {
+            const b = (base && base.days) || {}, l = local.days || {}, r = remote.days || {};
+            const out = {};
+            mergeKeys(Object.keys(b), Object.keys(l), Object.keys(r)).forEach(d => {
+                out[d] = [0, 1].map(i => {
+                    const lv = l[d] ? l[d][i] : 0, rv = r[d] ? r[d][i] : 0;
+                    return base ? Math.max(0, rv + lv - (b[d] ? b[d][i] : 0)) : Math.max(lv, rv);
+                });
+            });
+            return trimDays(out);
+        }
+
+        function mergeWord(base, local, remote) {
+            if (!local) return remote;
+            if (!remote || sameData(local, remote)) return local;
+            const out = { ...local, ...remote };
+            if (base) Object.keys(out).forEach(k => { out[k] = mergeValue(base[k], local[k], remote[k]); });
+            out.id = remote.id;
+            out.he = mergeKeys(base ? base.he : [], local.he, remote.he);
+            if (!out.he.length) out.he = local.he.length ? local.he : remote.he;
+            ['success', 'fail'].forEach(k => {
+                const l = local[k] || 0, r = remote[k] || 0;
+                // Answers given on two devices add up; without a snapshot keep the larger count
+                out[k] = base ? Math.max(0, r + l - (base[k] || 0)) : Math.max(l, r);
+            });
+            if (local.days || remote.days) out.days = mergeDays(base, local, remote);
+            return out;
+        }
+
+        function mergeWordLists(base, local, remote) {
+            const b = wordsByKey(base), l = wordsByKey(local), r = wordsByKey(remote);
+            return new Map(mergeKeys([...b.keys()], [...l.keys()], [...r.keys()]).map(k => [k, mergeWord(b.get(k), l.get(k), r.get(k))]));
+        }
+
+        // Categories keep word ids, which can differ between devices, so merge them by the word itself
+        function categoriesByName(data) {
+            const keysById = new Map();
+            (data.words || []).forEach(w => {
+                if (!w || !w.en) return;
+                if (!keysById.has(w.id)) keysById.set(w.id, []);
+                keysById.get(w.id).push(normalizeEn(w.en));
+            });
+            const map = new Map();
+            (data.categories || []).forEach(c => {
+                const keys = [].concat(...(c.wordIds || []).map(id => keysById.get(id) || []));
+                map.set(c.name, [...new Set([...(map.get(c.name) || []), ...keys])]);
+            });
+            return map;
+        }
+
+        // The same score can appear twice in one minute, so number the repeats
+        function historyByKey(list) {
+            const seen = {}, map = new Map();
+            (list || []).forEach(h => {
+                const k = h.date + '|' + h.score;
+                seen[k] = (seen[k] || 0) + 1;
+                map.set(k + '|' + seen[k], h);
+            });
+            return map;
+        }
+
+        function mergeData(base, local, remote) {
+            base = base || {};
+            const words = mergeWordLists(base.words, local.words, remote.words);
+            const known = mergeWordLists(base.known, local.known, remote.known);
+            // A word belongs to one list only. If both have it, follow the cloud.
+            const remoteKnown = wordsByKey(remote.known), remoteWords = wordsByKey(remote.words);
+            [...words.keys()].forEach(k => {
+                if (!known.has(k)) return;
+                if (remoteKnown.has(k) && !remoteWords.has(k)) words.delete(k); else known.delete(k);
+            });
+            [words, known].forEach(map => {
+                const used = new Set();
+                map.forEach((w, k) => {
+                    let id = w.id;
+                    while (used.has(id)) id++;
+                    used.add(id);
+                    if (id !== w.id) map.set(k, { ...w, id: id });
+                });
+            });
+
+            const bc = categoriesByName(base), lc = categoriesByName(local), rc = categoriesByName(remote);
+            const categories = mergeKeys([...bc.keys()], [...lc.keys()], [...rc.keys()]).map(name => ({
+                name: name,
+                wordIds: mergeKeys(bc.get(name) || [], lc.get(name) || [], rc.get(name) || []).filter(k => words.has(k)).map(k => words.get(k).id)
+            }));
+
+            const bh = historyByKey(base.history), lh = historyByKey(local.history), rh = historyByKey(remote.history);
+            const hist = mergeKeys([...bh.keys()], [...lh.keys()], [...rh.keys()]).map(k => rh.get(k) || lh.get(k)).slice(-50);
+
+            const out = { words: [...words.values()], known: [...known.values()], categories: categories, history: hist };
+            Object.keys(DB_DEFAULTS).forEach(k => {
+                const v = mergeValue(base[k], local[k], remote[k]);
+                out[k] = v === undefined ? DB_DEFAULTS[k] : v;
+            });
+            return cloneData(out);
+        }
+
+        function getSyncBase() {
+            return (syncBase && currentUser && syncBase.uid === currentUser.uid) ? JSON.parse(syncBase.json) : null;
+        }
+
+        let syncRunning = null, syncAgain = false;
+
+        // Returns true when the cloud and this device are in step
+        function syncWithCloud() {
+            if (!currentUser || !firestore) return Promise.resolve(false);
+            if (syncRunning) { syncAgain = true; return syncRunning; }
+            syncRunning = runSync().finally(() => {
+                syncRunning = null;
+                if (syncAgain) { syncAgain = false; save(); }
+            });
+            return syncRunning;
+        }
+
+        async function runSync() {
+            const uid = currentUser.uid;
+            try {
+                const sent = cloneData(db);
+                const base = getSyncBase();
+                const docRef = firestore.collection("users").doc(uid);
+                let merged = null;
+                await firestore.runTransaction(async (tx) => {
+                    const snap = await tx.get(docRef);
+                    const remote = snap.exists ? snap.data() : null;
+                    // No document in the cloud: upload what is here, never treat it as "everything was deleted"
+                    merged = remote ? mergeData(base, sent, remote) : mergeData(null, sent, {});
+                    if (!remote || !sameData(merged, remote)) tx.set(docRef, merged);
+                });
+                if (!currentUser || currentUser.uid !== uid) return false;
+                // Keep anything the user changed while the request was running
+                const next = mergeData(sent, db, merged);
+                const changedHere = !sameData(next, db);
+                syncBase = { uid: uid, json: JSON.stringify(merged) };
+                if (changedHere) applySyncedData(next);
+                saveLocal();
+                if (!sameData(next, merged)) syncAgain = true;
+                return true;
+            } catch(e) {
+                console.error("Cloud Sync Error:", e);
+                return false;
+            }
+        }
+
+        // Swap in merged data without disturbing what is on screen
+        function applySyncedData(next) {
+            const nameAt = i => (i !== 'all' && i !== null && db.categories[i]) ? db.categories[i].name : null;
+            const names = [nameAt(currentFilter), nameAt(currentQuizSource), nameAt(movieLastCatIndex)];
+            db = next;
+            const indexes = names.map(n => n === null ? -1 : db.categories.findIndex(c => c.name === n));
+            currentFilter = indexes[0] < 0 ? 'all' : indexes[0];
+            currentQuizSource = indexes[1] < 0 ? 'all' : indexes[1];
+            movieLastCatIndex = indexes[2] < 0 ? null : indexes[2];
+
+            const ids = new Set((dictView === 'dict' ? db.words : db.known).map(w => w.id));
+            [...selSet].forEach(id => { if (!ids.has(id)) selSet.delete(id); });
+
+            const isOpen = id => document.getElementById(id).style.display === 'flex';
+            const active = db.words.find(w => w.id === activeWordId);
+            ['editModal', 'catModal', 'deleteModal'].forEach(id => { if (isOpen(id) && !active) closeModal(id); });
+            if (active && isOpen('editModal')) { updateEditStats(active); refreshEditView(); }
+            if (active && isOpen('catModal')) openCatModal(activeWordId);
+            if (isOpen('historyModal')) renderHistory();
+
+            applyTheme();
+            renderSettings();
+            renderCategories();
+            renderFullList();
+            renderKnownList();
+            updateQuizSources();
+            if (!document.querySelector('#quizOptions .option-btn')) setupQuiz();
+        }
+
+        // Replacing or clearing data needs a snapshot first, otherwise the old cloud words would be merged back in
+        async function readyToReplace() {
+            if (!currentUser || getSyncBase()) return true;
+            if (await syncWithCloud()) return true;
+            alert("אין כרגע חיבור לענן, ולכן הפעולה לא בוצעה. נסה שוב כשיש אינטרנט.");
+            return false;
+        }
+
+        // Give the cloud a few seconds. If it does not answer, the change is saved here and syncs on the next load.
+        async function saveAndReload() {
+            clearTimeout(saveTimeout);
+            saveLocal();
+            if (currentUser) {
+                const push = async () => { if (syncRunning) await syncRunning; await syncWithCloud(); };
+                await Promise.race([push(), new Promise(r => setTimeout(r, 5000))]);
+            }
+            location.reload();
+        }
+
+        function loginWithGoogle() {
+            if (!auth) { alert("יש להזין firebaseConfig תקין בקוד."); return; }
+            const provider = new firebase.auth.GoogleAuthProvider();
+            auth.signInWithPopup(provider).catch(err => alert("שגיאת התחברות: " + err.message));
+        }
+
+        function continueAsGuest() {
+            isGuest = true;
+            try { localStorage.setItem(GUEST_KEY, '1'); } catch(e) {}
+            showGuestStatus();
+            initializeAppUI();
+        }
+
+        function isRememberedGuest() {
+            try { return localStorage.getItem(GUEST_KEY) === '1'; } catch(e) { return false; }
+        }
+
+        function showGuestStatus() {
+            document.getElementById('authOverlay').style.display = 'none';
+            document.getElementById('userInfoDisplay').innerText = "מצב אורח (הנתונים נשמרים על מכשיר זה בלבד)";
+            document.getElementById('logoutBtn').style.display = 'none';
+            document.getElementById('loginBtnSettings').style.display = 'block';
+        }
+
+        function logoutFirebase() {
+            if (auth) {
+                auth.signOut().then(() => location.reload());
+            }
+        }
+
+        async function loadCloudData() {
+            // The screen already shows the local data. syncWithCloud() redraws only if something changed,
+            // so a slow or offline sync does not replace the question being answered.
+            await syncWithCloud();
+        }
+
+        function renderSettings() {
+            document.getElementById('autoAdvanceToggle').checked = db.autoAdvance !== false;
+            document.getElementById('autoSpeakToggle').checked = db.autoSpeak !== false;
+            document.getElementById('showSpeakerToggle').checked = db.showSpeaker !== false;
+            document.getElementById('newWordLimitInput').value = db.newWordLimit || 3;
+            document.getElementById('movieLimitInput').value = db.movieWordLimit || 50;
+            document.getElementById('recPercentInput').value = recPercent();
+            document.getElementById('recMinAskedInput').value = recMinAsked();
+        }
+
+        function initializeAppUI() {
+            applyTheme();
+            renderSettings();
+            
+            renderCategories(); 
+            renderFullList(); 
+            renderKnownList();
+            updateQuizSources(); 
+            setupQuiz();
+        }
+
+        function saveHistory(finalScore) {
+            if (finalScore > 0) {
+                const now = new Date();
+                const dateStr = now.toLocaleDateString('he-IL') + ' ' + now.toLocaleTimeString('he-IL', {hour:'2-digit', minute:'2-digit'});
+                db.history.push({ date: dateStr, score: finalScore });
+                if (db.history.length > 50) db.history.shift();
+                save();
+            }
+        }
+
+        // ===== Back button closes modals and selection mode instead of leaving the app =====
+        let modalStack = [];
+        let historySkip = 0;
+        let longPressFired = 0;
+
+        function pushHistoryToken(token) {
+            modalStack.push(token);
+            try { history.pushState({ appToken: token }, ''); } catch (e) {}
+        }
+
+        function openModalEl(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const wasOpen = el.style.display === 'flex';
+            el.style.display = 'flex';
+            if (!wasOpen) pushHistoryToken(id);
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+            const idx = modalStack.lastIndexOf(id);
+            if (idx !== -1) {
+                modalStack.splice(idx, 1);
+                historySkip++;
+                try { history.back(); } catch (e) {}
+            }
+        }
+
+        function pushSelectToken() { pushHistoryToken('__select'); }
+
+        function consumeSelectToken() {
+            const idx = modalStack.lastIndexOf('__select');
+            if (idx !== -1) {
+                modalStack.splice(idx, 1);
+                historySkip++;
+                try { history.back(); } catch (e) {}
+            }
+        }
+
+        window.addEventListener('popstate', function () {
+            if (historySkip > 0) { historySkip--; return; }
+            const token = modalStack.pop();
+            if (!token) return;
+            if (token === '__select') { exitSelectMode(false, true); return; }
+            const el = document.getElementById(token);
+            if (el) el.style.display = 'none';
+            if (token === 'editModal' || token === 'catModal') renderFullList();
+        });
+
+        function openHistory() {
+            openModalEl('historyModal');
+            renderHistory();
+        }
+
+        function renderHistory() {
+            const tbody = document.getElementById('historyList');
+            tbody.innerHTML = '';
+            const chartDiv = document.getElementById('historyChart');
+            if (!db.history || db.history.length < 1) {
+                chartDiv.innerHTML = '<span style="width:100%; position:absolute; top:50%; text-align:center; color:#ccc;">אין נתונים</span>';
+                return;
+            }
+            const reversedHist = [...db.history].reverse();
+            reversedHist.forEach((item, index) => {
+                const realIndex = db.history.length - 1 - index; 
+                const displayIndex = realIndex + 1; 
+                tbody.innerHTML += `<tr><td style="color:#888;">${displayIndex}</td><td>${item.date}</td><td style="font-weight:bold; color:var(--primary);">${item.score}</td><td><button onclick="deleteHistoryItem(${realIndex})" style="background:none; border:none; color:var(--error); padding:0; margin:0; width:auto;">✖</button></td></tr>`;
+            });
+
+            const scores = db.history.map(x => x.score);
+            const maxScore = Math.max(...scores, 10);
+            const w = chartDiv.clientWidth - 40;
+            const h = chartDiv.clientHeight - 30;
+            const startX = 30; const startY = h + 10;
+            
+            let svg = `<svg viewBox="0 0 ${chartDiv.clientWidth} ${chartDiv.clientHeight}">`;
+            svg += `<line x1="${startX}" y1="${10}" x2="${startX}" y2="${startY}" class="axis" />`; 
+            svg += `<line x1="${startX}" y1="${startY}" x2="${w+30}" y2="${startY}" class="axis" />`;
+            svg += `<text x="${startX-10}" y="${15}" text-anchor="end" fill="#888">${maxScore}</text>`;
+            svg += `<text x="${startX-10}" y="${startY}" text-anchor="end" fill="#888">0</text>`;
+            
+            let polyline = ""; let dots = "";
+            const stepX = db.history.length > 1 ? w / (db.history.length - 1) : 0;
+            
+            db.history.forEach((item, i) => {
+                let x = startX + (i * stepX);
+                if (db.history.length === 1) x = startX + w/2;
+                const y = startY - ((item.score / maxScore) * h);
+                polyline += `${x},${y} `;
+                dots += `<circle cx="${x}" cy="${y}" r="3" class="graph-dot" />`;
+                if (i === 0 || i === db.history.length - 1) {
+                    svg += `<text x="${x}" y="${startY + 15}" class="chart-label">${i+1}</text>`;
+                }
+            });
+            if (db.history.length > 1) { svg += `<polyline points="${polyline}" class="graph-line" />`; }
+            svg += dots; svg += `</svg>`;
+            chartDiv.innerHTML = svg;
+        }
+
+        function deleteHistoryItem(index) { if (confirm("למחוק שורה זו?")) { db.history.splice(index, 1); save(); renderHistory(); } }
+        function clearHistory() { if (confirm("למחוק את כל היסטוריית הרצפים?")) { db.history = []; save(); renderHistory(); } }
+        function cleanHe(str) { return (str || "").replace(/[\u0591-\u05C7]/g, ""); }
+        function toggleTheme() { db.theme = db.theme === 'light' ? 'dark' : 'light'; applyTheme(); save(); }
+        function applyTheme() { document.documentElement.setAttribute('data-theme', db.theme || 'light'); }
+
+        function speakText(text) {
+            if (!text) return;
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                let utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'en-US';
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        function showTab(t, el) {
+            document.querySelectorAll('.tab-content').forEach(e => e.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('active'));
+            document.getElementById('tab-' + t).classList.add('active');
+            if (el) el.classList.add('active');
+            
+            if (t === 'dictionary') { 
+                document.getElementById('sortSelect').value = db.sortOrder || 'abc';
+                renderCategories(); renderKnownList(); setDictView(dictView);
+                if (dictView === 'dict') setTimeout(() => document.getElementById('wordInput').focus(), 100);
+            }
+            if (t === 'practice') { updateQuizSources(); setupQuiz(); }
+        }
+
+        function saveSettings() {
+            db.autoAdvance = document.getElementById('autoAdvanceToggle').checked;
+            db.autoSpeak = document.getElementById('autoSpeakToggle').checked;
+            db.showSpeaker = document.getElementById('showSpeakerToggle').checked;
+            let limit = parseInt(document.getElementById('newWordLimitInput').value);
+            db.newWordLimit = (isNaN(limit) || limit < 1) ? 1 : limit;
+            let mlimit = parseInt(document.getElementById('movieLimitInput').value);
+            db.movieWordLimit = (isNaN(mlimit) || mlimit < 1) ? 50 : Math.min(mlimit, 2000);
+            const pct = parseInt(document.getElementById('recPercentInput').value);
+            db.recPercent = isNaN(pct) ? DB_DEFAULTS.recPercent : Math.min(100, Math.max(1, pct));
+            const asked = parseInt(document.getElementById('recMinAskedInput').value);
+            db.recMinAsked = isNaN(asked) ? DB_DEFAULTS.recMinAsked : Math.min(100, Math.max(1, asked));
+            save();
+            renderSettings();
+            renderLearnStatus();
+            if (document.getElementById('tab-dictionary').classList.contains('active')) renderFullList();
+            if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
+        }
+
+        // Updated official Google Translate dictionary fetch
+        async function fetchGoogle(word) {
+            try {
+                const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=he&dt=t&dt=bd&dt=at&dj=1&q=${encodeURIComponent(word.trim())}`;
+                const res = await fetch(url).then(r => r.json());
+                let results = [];
+
+                if (res.sentences && res.sentences.length > 0 && res.sentences[0].trans) {
+                    results.push(res.sentences[0].trans.trim());
+                }
+
+                if (res.dict && Array.isArray(res.dict)) {
+                    res.dict.forEach(posGroup => {
+                        if (posGroup.terms && Array.isArray(posGroup.terms)) {
+                            posGroup.terms.forEach(term => {
+                                const cleanTerm = term.trim();
+                                if (cleanTerm && !results.includes(cleanTerm)) {
+                                    results.push(cleanTerm);
+                                }
+                            });
+                        }
+                    });
+                }
+
+                if (results.length < 3 && res.alternative_translations && res.alternative_translations.length > 0) {
+                    const alts = res.alternative_translations[0].alternative;
+                    if (Array.isArray(alts)) {
+                        alts.forEach(alt => {
+                            const cleanAlt = (alt.word_postproc || "").trim();
+                            if (cleanAlt && !results.includes(cleanAlt)) {
+                                results.push(cleanAlt);
+                            }
+                        });
+                    }
+                }
+
+                return results;
+            } catch (e) {
+                alert("שגיאת רשת");
+                return [];
+            }
+        }
+
+        async function translateNewWord() {
+            const word = document.getElementById('wordInput').value.trim().toLowerCase();
+            if (!word) return;
+            const existing = db.words.find(w => w.en.toLowerCase() === word);
+            if (existing) { if (confirm("המילה כבר קיימת. לערוך אותה?")) openEdit(existing.id); return; }
+            const knownExisting = (db.known || []).find(k => (k.en || '').toLowerCase() === word);
+            if (knownExisting) { if (confirm("המילה נמצאת ברשימת המילים שאני מכיר. להחזיר אותה למילון?")) returnToDictionary(knownExisting.id); return; }
+            const res = await fetchGoogle(word);
+            document.getElementById('addArea').style.display = 'block';
+            document.getElementById('addOptionsList').innerHTML = res.map(t => `<span class="chip selected" onclick="this.classList.toggle('selected'); updateToggleLink();" data-val="${t}">${t}</span>`).join('');
+            updateToggleLink();
+            const spkBtn = document.getElementById('addSpeakerBtn');
+            spkBtn.style.display = db.showSpeaker ? 'inline-block' : 'none';
+            if (db.autoSpeak) speakText(word);
+        }
+
+        function toggleAllAdd() {
+            const chips = document.querySelectorAll('#addOptionsList .chip');
+            const anyUn = Array.from(chips).some(c => !c.classList.contains('selected'));
+            chips.forEach(c => anyUn ? c.classList.add('selected') : c.classList.remove('selected'));
+            updateToggleLink();
+        }
+
+        function updateToggleLink() {
+            const chips = document.querySelectorAll('#addOptionsList .chip');
+            const anyUn = Array.from(chips).some(c => !c.classList.contains('selected'));
+            document.getElementById('toggleAllBtn').innerText = anyUn ? "בחר הכל" : "בטל בחירה להכל";
+        }
+
+        function confirmAdd() {
+            const en = document.getElementById('wordInput').value.trim().toLowerCase();
+            const manual = document.getElementById('manualAddInput').value.trim();
+            let selected = Array.from(document.querySelectorAll('#addOptionsList .chip.selected')).map(c => c.textContent);
+            if (manual) selected.push(manual);
+            if (!selected.length) return;
+            db.words.push({ id: Date.now(), en, he: selected, success: 0, fail: 0 });
+            save();
+            document.getElementById('addArea').style.display = 'none';
+            document.getElementById('wordInput').value = '';
+            document.getElementById('manualAddInput').value = '';
+            document.getElementById('wordInput').focus();
+            renderFullList();
+        }
+
+        function changeSort(val) { db.sortOrder = val; save(); renderFullList(); }
+
+        function renderFullList() {
+            const listDiv = document.getElementById('fullWordList');
+            const term = document.getElementById('searchDict').value.toLowerCase();
+            listDiv.innerHTML = '';
+            
+            let pool = (currentFilter === 'all' || !db.categories[currentFilter]) ? db.words : db.words.filter(w => db.categories[currentFilter].wordIds.includes(w.id));
+            if (term) pool = pool.filter(w => w.en.toLowerCase().includes(term) || w.he.some(h => h.includes(term)));
+            
+            let displayPool = [...pool];
+            if (db.sortOrder === 'date') displayPool.sort((a, b) => b.id - a.id);
+            else displayPool.sort((a, b) => a.en.localeCompare(b.en));
+
+            document.getElementById('dictTitle').innerText = (currentFilter === 'all' || !db.categories[currentFilter]) ? `מילון (${displayPool.length})` : `${db.categories[currentFilter].name} (${displayPool.length})`;
+            if (selMode && dictView === 'dict') updateBulkBar();
+
+            const fragment = document.createDocumentFragment();
+            displayPool.forEach(w => {
+                const div = document.createElement('div');
+                div.className = 'word-item';
+                const success = w.success || 0;
+                const fail = w.fail || 0;
+                const total = success + fail;
+                const ratio = total === 0 ? 0 : Math.round((success / total) * 100);
+                const statClass = ratio > 70 ? 'stat-good' : (ratio < 40 && total > 0 ? 'stat-bad' : '');
+                const speakerHtml = db.showSpeaker ? `<span class="speaker" data-en="${String(w.en).replace(/"/g, '&quot;')}" onclick="event.stopPropagation(); speakText(this.dataset.en)">🔊</span>` : '';
+                const actionsHtml = selMode
+                    ? `<span style="width:22px; height:22px; border:2px solid var(--primary); border-radius:6px; display:inline-block; box-sizing:border-box; ${selSet.has(w.id) ? 'background:var(--primary);' : ''}"></span>`
+                    : `<button class="icon-btn" onclick="openCatModal(${w.id})">📂</button>
+                       <button class="icon-btn" onclick="openEdit(${w.id})">✏️</button>
+                       <button class="icon-btn" style="color:var(--error);" onclick="openDeleteDialog(${w.id})">✖</button>`;
+
+                div.innerHTML = `
+                    <div style="flex:1">
+                        <div>${speakerHtml} <strong>${w.en}</strong> ${total > 0 ? `<span class="stat-badge ${statClass}">(${success}/${total}) ${ratio}%</span>` : ''}${learnBadge(w)}</div>
+                        <div class="he-chips">${w.he.map(h => `<span class="chip" style="cursor:default; font-size:11px; padding:2px 8px;">${h}</span>`).join('')}</div>
+                    </div>
+                    <div style="display:flex; gap:5px; align-items:center;">${actionsHtml}</div>`;
+                if (selMode) {
+                    if (selSet.has(w.id)) div.style.background = 'rgba(26,115,232,0.08)';
+                    div.style.cursor = 'pointer';
+                    div.onclick = () => toggleSel(w.id);
+                } else {
+                    attachRowLongPress(div, w.id);
+                }
+                fragment.appendChild(div);
+            });
+            listDiv.appendChild(fragment);
+        }
+
+        function updateQuizSources() {
+            const s = document.getElementById('quizSource');
+            s.innerHTML = '<option value="all">כל המילון</option>';
+            db.categories.forEach((c, i) => {
+                const opt = document.createElement('option');
+                opt.value = i; opt.innerText = `${c.name} (${c.wordIds.length})`; s.appendChild(opt);
+            });
+            if (currentQuizSource !== 'all' && !db.categories[currentQuizSource]) { currentQuizSource = 'all'; }
+            s.value = currentQuizSource;
+            renderLearnStatus();
+        }
+
+        // ============ מאגר יומי והשהיה (daily pool and spaced review) ============
+        // word.days: answers on the last practised days, { 'YYYY-MM-DD': [correct, wrong] }.
+        // word.srs: { level, due, pass }. Level 0 (or no srs) is the daily pool. At a higher level the word
+        // is not asked before the day `due`. `pass` means a review succeeded and the next level is recommended.
+        // srs is replaced as a whole, never deleted, so that the sync sees every change of level.
+        const LEVELS = [
+            { days: 1, name: 'מאגר יומי' }, { days: 3, name: 'כל 3 ימים' }, { days: 7, name: 'כל שבוע' },
+            { days: 14, name: 'כל שבועיים' }, { days: 30, name: 'כל חודש' }
+        ];
+        const REC_DAYS = 3;
+        const REVIEW_CORRECT = 2; // One correct answer out of four options may be a guess
+        let recentAsked = [];
+
+        function recPercent() { return db.recPercent || DB_DEFAULTS.recPercent; }
+        function recMinAsked() { return db.recMinAsked || DB_DEFAULTS.recMinAsked; }
+
+        // Local calendar day, `plus` days from today. The format sorts by date.
+        function dayKey(plus) {
+            const n = new Date();
+            const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + (plus || 0));
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+        function dayLabel(key) { const p = key.split('-'); return Number(p[2]) + '.' + Number(p[1]); }
+
+        function trimDays(days) {
+            const out = {};
+            Object.keys(days).sort().slice(-REC_DAYS).forEach(d => { out[d] = days[d]; });
+            return out;
+        }
+
+        function wordLevel(w) { return (w.srs && w.srs.level) || 0; }
+        function isWaiting(w) { return wordLevel(w) > 0 && w.srs.due > dayKey(); }
+        function isDue(w) { return wordLevel(w) > 0 && w.srs.due <= dayKey(); }
+
+        function recentStats(w) {
+            const all = Object.values(w.days || {});
+            const good = all.reduce((n, d) => n + d[0], 0), asked = all.reduce((n, d) => n + d[0] + d[1], 0);
+            return { dayCount: all.length, good: good, asked: asked, percent: asked ? Math.floor(good / asked * 100) : 0 };
+        }
+
+        function isRecommended(w) {
+            if (wordLevel(w) > 0) return !!w.srs.pass && wordLevel(w) < LEVELS.length - 1;
+            const s = recentStats(w);
+            return s.dayCount >= REC_DAYS && s.asked >= recMinAsked() && s.percent >= recPercent();
+        }
+
+        function setLevel(w, level) {
+            w.srs = { level: level, due: level ? dayKey(LEVELS[level].days) : '', pass: false };
+            if (!level) w.days = {}; // Back in the daily pool, the three days start over
+        }
+
+        // Returns a note to show with the answer, if the answer changed the word's place
+        function recordAnswer(w, isCorrect) {
+            const today = dayKey();
+            const demoted = !isCorrect && wordLevel(w) > 0;
+            if (demoted) setLevel(w, 0);
+            const days = { ...(w.days || {}) };
+            const d = days[today] || [0, 0];
+            days[today] = isCorrect ? [d[0] + 1, d[1]] : [d[0], d[1] + 1];
+            w.days = trimDays(days);
+            if (isCorrect && isDue(w) && reviewCorrect(w) >= REVIEW_CORRECT) {
+                const level = wordLevel(w);
+                // Without the user's approval the word simply repeats at the same interval
+                w.srs = { level: level, due: dayKey(LEVELS[level].days), pass: true };
+            }
+            return demoted ? 'המילה חזרה למאגר היומי' : '';
+        }
+
+        // "New" by the user's setting: asked fewer times in total than newWordLimit
+        function timesAsked(w) { return (w.success || 0) + (w.fail || 0); }
+        function isNewWord(w) { return timesAsked(w) < (db.newWordLimit || DB_DEFAULTS.newWordLimit); }
+
+        // Share of wrong answers over the word's whole history (0 to 1), including answers from before the daily pool
+        function weakness(w) { return timesAsked(w) ? (w.fail || 0) / timesAsked(w) : 0; }
+
+        function reviewCorrect(w) {
+            return Object.keys(w.days || {}).filter(d => d >= w.srs.due).reduce((n, d) => n + w.days[d][0], 0);
+        }
+
+        // With a large dictionary a purely random choice would spread the questions so thin that no word
+        // reaches the minimum within three days. So most questions go to reviews and to words already
+        // started, and the rest bring in other words of the daily pool.
+        function pickWord(pool) {
+            let active = pool.filter(w => !isWaiting(w));
+            if (!active.length) return null;
+            const avoid = recentAsked.slice(-Math.min(5, active.length - 1));
+            if (active.length > 1) active = active.filter(w => !avoid.includes(normalizeEn(w.en)));
+
+            const today = dayKey();
+            // A word that is always right gets its share of the minimum each day, one that is always wrong three times that
+            const quota = w => Math.ceil(recMinAsked() / REC_DAYS * (1 + 2 * weakness(w)));
+            const focus = active.filter(w => {
+                if (isDue(w)) return true;
+                // A new word that was already met keeps coming back until it is no longer new, even past today's quota
+                if (isNewWord(w) && timesAsked(w) > 0 && !isRecommended(w)) return true;
+                const d = (w.days || {})[today] || [0, 0];
+                return Object.keys(w.days || {}).length > 0 && !isRecommended(w) && d[0] + d[1] < quota(w);
+            });
+            const useFocus = focus.length > 0 && Math.random() < 1 - 1 / (recMinAsked() + 2);
+            // Reviews first, then new words, then what is furthest along, before spreading to more words
+            const priority = w => isDue(w) ? 2000 : isNewWord(w) ? 1000 + timesAsked(w) : recentStats(w).asked;
+            const weightOf = w => {
+                if (isDue(w) || isNewWord(w)) return 10;
+                return isRecommended(w) ? 1 : 1 + 9 * weakness(w); // 100% correct: 1, 50%: 5.5, 0%: 10
+            };
+            const from = useFocus ? focus.sort((a, b) => priority(b) - priority(a)).slice(0, 10) : active;
+            let left = Math.random() * from.reduce((n, w) => n + weightOf(w), 0);
+            const picked = from.find(w => (left -= weightOf(w)) < 0) || from[from.length - 1];
+            recentAsked = [...recentAsked, normalizeEn(picked.en)].slice(-5);
+            return picked;
+        }
+
+        function sourceWords() {
+            const c = db.categories[currentQuizSource];
+            return (c ? db.words.filter(w => c.wordIds.includes(w.id)) : db.words).filter(w => w.he && w.he.length > 0);
+        }
+
+        function renderLearnStatus() {
+            const pool = sourceWords();
+            const due = pool.filter(isDue).length, waiting = pool.filter(isWaiting).length;
+            document.getElementById('learnStatus').innerText =
+                `מאגר יומי: ${pool.length - due - waiting} · לחזרה היום: ${due} · מושהות: ${waiting}`;
+            const n = db.words.filter(isRecommended).length;
+            const btn = document.getElementById('recBtn');
+            btn.style.display = n ? 'block' : 'none';
+            btn.innerText = n === 1 ? '⭐ מילה אחת מומלצת להשהיה' : `⭐ ${n} מילים מומלצות להשהיה`;
+        }
+
+        function learnBadge(w) {
+            const rec = isRecommended(w) ? ' <span class="stat-badge stat-good">⭐ מומלצת</span>' : '';
+            if (!wordLevel(w)) return rec;
+            return ` <span class="stat-badge" style="background:var(--bg);">⏳ ${isDue(w) ? 'היום' : dayLabel(w.srs.due)}</span>${rec}`;
+        }
+
+        function openRecommendations() {
+            const list = document.getElementById('recList');
+            list.innerHTML = '';
+            db.words.filter(isRecommended).sort((a, b) => a.en.localeCompare(b.en)).forEach(w => {
+                const row = document.createElement('label');
+                row.className = 'word-item';
+                row.style.cssText = 'cursor:pointer; gap:12px;';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.checked = true;
+                box.dataset.key = normalizeEn(w.en);
+                box.style.cssText = 'width:22px; height:22px; flex-shrink:0;';
+                box.onchange = updateRecButton;
+                const info = document.createElement('div');
+                info.style.flex = '1';
+                const title = document.createElement('strong');
+                title.textContent = w.en;
+                const he = document.createElement('div');
+                he.style.fontSize = '13px';
+                he.textContent = w.he.join(', ');
+                const s = recentStats(w);
+                const why = document.createElement('div');
+                why.style.cssText = 'font-size:12px; color:#888;';
+                why.textContent = (wordLevel(w) ? `${LEVELS[wordLevel(w)].name}, החזרה הצליחה` : `${s.good} נכונות מתוך ${s.asked} (${s.percent}%)`)
+                    + ` ← ${LEVELS[wordLevel(w) + 1].name}`;
+                info.append(title, he, why);
+                row.append(box, info);
+                list.appendChild(row);
+            });
+            if (!list.children.length) return;
+            updateRecButton();
+            openModalEl('recModal');
+        }
+
+        function updateRecButton() {
+            const n = document.querySelectorAll('#recList input:checked').length;
+            document.getElementById('recApplyBtn').innerText = !n ? 'השאר את כולן' : n === 1 ? 'העבר מילה אחת להשהיה' : `העבר ${n} מילים להשהיה`;
+        }
+
+        function applyRecommendations() {
+            document.querySelectorAll('#recList input').forEach(box => {
+                // A sync may have changed the word while the list was open
+                const w = db.words.find(x => normalizeEn(x.en) === box.dataset.key);
+                if (!w || !isRecommended(w)) return;
+                if (box.checked) setLevel(w, wordLevel(w) + 1);
+                else if (wordLevel(w)) w.srs = { ...w.srs, pass: false };
+                else w.days = {};
+            });
+            save();
+            closeModal('recModal');
+            setupQuiz();
+        }
+
+        function renderEditLevel(w) {
+            const sel = document.getElementById('editLevel');
+            sel.innerHTML = LEVELS.map((l, i) => `<option value="${i}">${l.name}</option>`).join('');
+            sel.value = wordLevel(w);
+            const s = recentStats(w);
+            document.getElementById('editLearnInfo').innerText = wordLevel(w)
+                ? (isDue(w) ? 'מחכה לחזרה היום' : `החזרה הבאה: ${dayLabel(w.srs.due)}`)
+                : s.asked ? `${s.dayCount === 1 ? 'ביום התרגול האחרון' : `ב-${s.dayCount} ימי התרגול האחרונים`}: ${s.good} מתוך ${s.asked} (${s.percent}%)` : 'עוד לא תורגלה במאגר היומי';
+        }
+
+        function changeEditLevel(level) {
+            const w = db.words.find(w => w.id === activeWordId);
+            if (!w) return;
+            setLevel(w, Number(level));
+            save();
+            renderEditLevel(w);
+        }
+
+        function setupQuiz() {
+            isProcessing = false;
+            currentQuestionAttempted = false;
+            renderLearnStatus(); // Also catches a change of day while the app stays open
+            
+            try {
+                const srcEl = document.getElementById('quizSource');
+                const src = srcEl ? srcEl.value : 'all';
+                let pool = (src === 'all' || !db.categories[src]) ? db.words : db.words.filter(w => db.categories[src].wordIds.includes(w.id));
+                pool = (pool || []).filter(w => w.he && w.he.length > 0);
+                
+                if (!pool || pool.length < 4) {
+                    document.getElementById('questionText').innerText = (!pool || pool.length === 0) ? "המילון ריק. הוסף מילים בטאב המילון." : "נדרשות 4 מילים לפחות לתרגול";
+                    document.getElementById('quizOptions').innerHTML = '';
+                    document.getElementById('quizSpeaker').style.display = 'none';
+                    return;
+                }
+                
+                // Waiting words are not asked, but still serve as wrong options below
+                const correctObj = pickWord(pool);
+                if (!correctObj) {
+                    const next = pool.map(w => w.srs.due).sort()[0];
+                    document.getElementById('questionText').innerText = `כל המילים במקור הזה מושהות. החזרה הבאה: ${dayLabel(next)}`;
+                    document.getElementById('quizOptions').innerHTML = '';
+                    document.getElementById('quizSpeaker').style.display = 'none';
+                    document.getElementById('feedback').innerText = '';
+                    return;
+                }
+                
+                currentQuestionEn = correctObj.en;
+                let isEn = quizMode === 'en-he' || (quizMode === 'rand' && Math.random() < 0.5);
+                if (quizMode === 'he-en') isEn = false;
+
+                const correctHe = correctObj.he[Math.floor(Math.random() * correctObj.he.length)];
+                const question = isEn ? correctObj.en : correctHe;
+                const answer = isEn ? correctHe : correctObj.en;
+
+                document.getElementById('questionText').innerText = question;
+                document.getElementById('feedback').innerText = '';
+                
+                const spkBtn = document.getElementById('quizSpeaker');
+                spkBtn.style.display = (isEn && db.showSpeaker) ? 'inline-block' : 'none';
+                if (isEn && db.autoSpeak) { speakText(question); }
+
+                let opts = [answer];
+                let attempts = 0;
+                // Safe loop limit so identical translations never freeze the browser
+                while (opts.length < 4 && attempts < 60) {
+                    attempts++;
+                    const r = pool[Math.floor(Math.random() * pool.length)];
+                    if (!r || r.id === correctObj.id) continue;
+                    if (isEn) {
+                        const potentialHe = r.he[0]; 
+                        if (!correctObj.he.some(h => cleanHe(h) === cleanHe(potentialHe)) && !opts.includes(potentialHe)) {
+                            opts.push(potentialHe);
+                        }
+                    } else {
+                        const potentialEn = r.en;
+                        const hasSameHe = r.he.some(h => cleanHe(h) === cleanHe(question));
+                        if (!hasSameHe && !opts.includes(potentialEn)) {
+                            opts.push(potentialEn);
+                        }
+                    }
+                }
+                
+                if (opts.length < 4) {
+                    document.getElementById('questionText').innerText = "אין מספיק מילים עם תרגומים שונים למבחן";
+                    document.getElementById('quizOptions').innerHTML = '';
+                    return;
+                }
+                opts.sort(() => Math.random() - 0.5);
+
+                const container = document.getElementById('quizOptions');
+                container.innerHTML = '';
+                opts.forEach(o => {
+                    const btn = document.createElement('button');
+                    btn.className = 'option-btn'; btn.textContent = o;
+                    btn.onclick = () => handleAnswer(btn, o, answer, isEn, correctObj);
+                    container.appendChild(btn);
+                });
+            } catch(e) {
+                document.getElementById('questionText').innerText = "שגיאה בטעינה: " + e.message;
+            }
+        }
+
+        function handleAnswer(btn, selected, correct, isEn, wordObj) {
+            if (isProcessing || btn.disabled) return;
+            let note = '';
+            const isCorrect = isEn ? wordObj.he.includes(selected) : selected === wordObj.en;
+
+            if (!currentQuestionAttempted) {
+                // A sync may have replaced the word objects since the question was shown
+                wordObj = db.words.find(w => normalizeEn(w.en) === normalizeEn(wordObj.en)) || wordObj;
+                if (isCorrect) { wordObj.success = (wordObj.success || 0) + 1; score++; sessionCorrect++; sessionTotal++; } 
+                else { wordObj.fail = (wordObj.fail || 0) + 1; saveHistory(score); score = 0; sessionTotal++; }
+                note = recordAnswer(wordObj, isCorrect);
+                currentQuestionAttempted = true; 
+                save(); updateSessionStats(); renderLearnStatus();
+            }
+
+            if (isCorrect) {
+                isProcessing = true;
+                document.getElementById('scoreCounter').innerText = `רצף נכון: ${score}`;
+                btn.style.background = 'var(--secondary)'; btn.style.borderColor = 'var(--secondary)'; btn.style.color = 'white';
+                if (db.autoSpeak) speakText("Correct");
+                if (db.autoAdvance) setTimeout(setupQuiz, 1000);
+            } else {
+                btn.disabled = true; btn.style.background = 'var(--error)'; btn.style.color = 'white';
+                document.getElementById('scoreCounter').innerText = `רצף נכון: ${score}`;
+                document.getElementById('feedback').innerText = note ? `נסה שוב. ${note}.` : "נסה שוב";
+                document.getElementById('feedback').style.color = 'var(--error)';
+                if (db.autoSpeak) speakText("Wrong");
+            }
+        }
+
+        function updateSessionStats() {
+            const pct = sessionTotal > 0 ? Math.round((sessionCorrect / sessionTotal) * 100) : 0;
+            document.getElementById('sessionStats').innerText = `(${sessionCorrect}/${sessionTotal}) ${pct}%`;
+        }
+
+        function resetSession() { saveHistory(score); score = 0; sessionCorrect = 0; sessionTotal = 0; document.getElementById('scoreCounter').innerText = "רצף נכון: 0"; updateSessionStats(); openRecommendations(); }
+        function speakCurrentQuestion() { speakText(currentQuestionEn); }
+
+        function addCategory() {
+            const name = document.getElementById('newCatInput').value.trim();
+            if (!name || db.categories.find(c => c.name === name)) return;
+            db.categories.push({ name, wordIds: [] }); save(); renderCategories();
+            document.getElementById('newCatInput').value = '';
+        }
+        function renderCategories() {
+            const div = document.getElementById('categoryList');
+            div.innerHTML = `<span class="chip ${currentFilter === 'all' ? 'selected' : ''}" onclick="filterBy('all')">הכל</span>`;
+            db.categories.forEach((c, i) => {
+                div.innerHTML += `<span class="chip ${currentFilter === i ? 'selected' : ''}" onclick="filterBy(${i})">${c.name} <small onclick="deleteCat(${i}); event.stopPropagation()" style="font-weight:bold; margin-right:5px; color:var(--error);">✖</small></span>`;
+            });
+        }
+        function deleteCat(i) { if (confirm("למחוק את הקטגוריה?")) { db.categories.splice(i, 1); currentFilter='all'; if (currentQuizSource == i) currentQuizSource = 'all'; save(); renderCategories(); } }
+        function filterBy(idx) { currentFilter = idx; renderCategories(); renderFullList(); }
+
+        async function openEdit(id) {
+            activeWordId = id; const w = db.words.find(w => w.id === id);
+            document.getElementById('editWordTitle').innerText = w.en;
+            updateEditStats(w);
+            openModalEl('editModal');
+            refreshEditView();
+            const sugDiv = document.getElementById('googleSuggestions');
+            sugDiv.innerHTML = '';
+            const sug = await fetchGoogle(w.en);
+            if (activeWordId !== id) return;
+            sug.forEach(t => {
+                const chip = document.createElement('div');
+                chip.className = 'chip';
+                chip.textContent = t + ' +';
+                chip.onclick = () => addEditVal(t);
+                sugDiv.appendChild(chip);
+            });
+        }
+        function updateEditStats(w) { const s = w.success || 0; const f = w.fail || 0; const t = s + f; const pct = t > 0 ? Math.round((s/t)*100) : 0; document.getElementById('wordStatsDisplay').innerText = `הצלחות: ${s} | כישלונות: ${f} (${pct}%)`; renderEditLevel(w); }
+        function resetCurrentWordStats() { const w = db.words.find(w => w.id === activeWordId); if (w) { w.success = 0; w.fail = 0; w.days = {}; save(); updateEditStats(w); renderFullList(); } }
+        function refreshEditView() { const w = db.words.find(w => w.id === activeWordId); document.getElementById('currentTranslations').innerHTML = w.he.map((h, i) => `<div style="display:flex; justify-content:space-between; margin:5px 0; border-bottom:1px solid #eee;"><span>${h}</span> <span style="color:red; cursor:pointer;" onclick="removeEditVal(${i})">✖</span></div>`).join(''); }
+        function addEditVal(v) { const w = db.words.find(w => w.id === activeWordId); if (!w.he.includes(v)) { w.he.push(v); save(); refreshEditView(); } }
+        function removeEditVal(i) { const w = db.words.find(w => w.id === activeWordId); if (w.he.length > 1) { w.he.splice(i, 1); save(); refreshEditView(); } }
+        function addManualToEdit() { const v = document.getElementById('manualEditInput').value.trim(); if (v) { addEditVal(v); document.getElementById('manualEditInput').value=''; } }
+        function closeEdit() { closeModal('editModal'); renderFullList(); }
+
+        function openDeleteDialog(id) {
+            activeWordId = id; const w = db.words.find(w => w.id === id);
+            document.getElementById('deleteModalText').innerText = w.en;
+            openModalEl('deleteModal');
+            const btnCat = document.getElementById('btnRemoveFromCat');
+            if (currentFilter !== 'all' && db.categories[currentFilter]) {
+                btnCat.style.display = 'block';
+                btnCat.onclick = () => { db.categories[currentFilter].wordIds = db.categories[currentFilter].wordIds.filter(wid => wid !== id); save(); closeDeleteModal(); renderFullList(); };
+            } else { btnCat.style.display = 'none'; }
+            document.getElementById('btnMoveToKnown').onclick = () => moveToKnown(id);
+            document.getElementById('btnDeleteGlobal').onclick = () => { deleteWordCore(id); if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all'; save(); closeDeleteModal(); renderCategories(); renderFullList(); updateQuizSources(); };
+        }
+        function closeDeleteModal() { closeModal('deleteModal'); }
+
+        function openCatModal(id) {
+            activeWordId = id; openModalEl('catModal');
+            const list = document.getElementById('catModalList'); list.innerHTML = '';
+            db.categories.forEach((c, i) => {
+                const has = c.wordIds.includes(id);
+                list.innerHTML += `<button onclick="toggleInCat(${i})" style="width:100%; margin-bottom:5px; background:${has?'var(--secondary)':'var(--bg)'}; color:${has?'white':'var(--text)'}; border:1px solid var(--border); padding:10px; border-radius:8px;">${c.name} ${has?'✓':''}</button>`;
+            });
+        }
+        function toggleInCat(i) { const c = db.categories[i]; if (c.wordIds.includes(activeWordId)) c.wordIds = c.wordIds.filter(id => id !== activeWordId); else c.wordIds.push(activeWordId); save(); openCatModal(activeWordId); }
+        function closeCatModal() { closeModal('catModal'); renderFullList(); }
+
+        // ============ מילים שאני מכיר (Known words) ============
+        let dictView = 'dict';
+        let selMode = false;
+        let selSet = new Set();
+
+        function normalizeEn(s) { return (s || '').trim().toLowerCase(); }
+
+        function setDictView(v) {
+            dictView = v;
+            exitSelectMode(true);
+            const isDict = v === 'dict';
+            document.getElementById('quickAddCard').style.display = isDict ? 'block' : 'none';
+            document.getElementById('catCard').style.display = isDict ? 'block' : 'none';
+            document.getElementById('dictListCard').style.display = isDict ? 'block' : 'none';
+            document.getElementById('knownCard').style.display = isDict ? 'none' : 'block';
+            document.getElementById('v-dict').classList.toggle('active', isDict);
+            document.getElementById('v-known').classList.toggle('active', !isDict);
+            if (isDict) { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function toggleSelectMode() {
+            if (selMode) { exitSelectMode(false); return; }
+            selMode = true;
+            selSet.clear();
+            pushSelectToken();
+            updateBulkBar();
+            if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function exitSelectMode(silent, fromPop) {
+            const wasOn = selMode;
+            selMode = false;
+            selSet.clear();
+            updateBulkBar();
+            if (!silent) {
+                if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+            }
+            if (wasOn && !fromPop) consumeSelectToken();
+        }
+
+        function attachRowLongPress(el, id) {
+            let timer = null;
+            const start = () => {
+                if (timer) return;
+                timer = setTimeout(() => {
+                    timer = null;
+                    longPressFired = Date.now();
+                    if (!selMode) {
+                        selMode = true;
+                        selSet.clear();
+                        pushSelectToken();
+                        if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
+                    }
+                    selSet.add(id);
+                    updateBulkBar();
+                    if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+                }, 450);
+            };
+            const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+            el.addEventListener('touchstart', start, { passive: true });
+            el.addEventListener('touchend', cancel);
+            el.addEventListener('touchmove', cancel);
+            el.addEventListener('touchcancel', cancel);
+            el.addEventListener('mousedown', start);
+            el.addEventListener('mouseup', cancel);
+            el.addEventListener('mouseleave', cancel);
+            el.addEventListener('contextmenu', (ev) => ev.preventDefault());
+        }
+
+        function updateBulkBar() {
+            const bar = document.getElementById('bulkBar');
+            if (!bar) return;
+            bar.style.display = selMode ? 'block' : 'none';
+            const btn1 = document.getElementById('bulkAction1');
+            const btn2 = document.getElementById('bulkAction2');
+            if (dictView === 'dict') {
+                btn1.innerText = 'העבר למילים שאני מכיר';
+                btn1.style.background = 'var(--secondary)';
+                btn1.style.color = '#202124';
+                btn2.innerText = 'מחק מהמילון';
+            } else {
+                btn1.innerText = 'החזר למילון';
+                btn1.style.background = 'var(--primary)';
+                btn1.style.color = '#fff';
+                btn2.innerText = 'מחק מהרשימה';
+            }
+            document.getElementById('bulkCount').innerText = 'נבחרו ' + selSet.size;
+            const dbBtn = document.getElementById('dictSelectBtn');
+            const knBtn = document.getElementById('knownSelectBtn');
+            if (dbBtn) dbBtn.innerText = (selMode && dictView === 'dict') ? 'סיום' : 'בחירה';
+            if (knBtn) knBtn.innerText = (selMode && dictView === 'known') ? 'סיום' : 'בחירה';
+            const btnA = document.getElementById('bulkSelectAll');
+            const all = selMode ? currentSelectableIds() : [];
+            btnA.innerText = (all.length && selSet.size >= all.length) ? 'בטל בחירה' : 'בחר הכל';
+        }
+
+        function currentSelectableIds() {
+            if (dictView === 'dict') {
+                const term = (document.getElementById('searchDict').value || '').toLowerCase();
+                let pool = (currentFilter === 'all' || !db.categories[currentFilter]) ? db.words : db.words.filter(w => db.categories[currentFilter].wordIds.includes(w.id));
+                if (term) pool = pool.filter(w => w.en.toLowerCase().includes(term) || w.he.some(h => h.includes(term)));
+                return pool.map(w => w.id);
+            }
+            return (db.known || []).map(k => k.id);
+        }
+
+        function toggleSel(id) {
+            if (Date.now() - longPressFired < 800) return;
+            if (selSet.has(id)) selSet.delete(id); else selSet.add(id);
+            updateBulkBar();
+            if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function toggleSelectAll() {
+            const all = currentSelectableIds();
+            if (selSet.size >= all.length && all.length) selSet.clear();
+            else all.forEach(id => selSet.add(id));
+            updateBulkBar();
+            if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function bulkApply(kind) {
+            const ids = Array.from(selSet);
+            if (!ids.length) { alert('לא נבחרו מילים.'); return; }
+            if (dictView === 'dict') {
+                if (kind === 'move') {
+                    if (!confirm('להעביר ' + ids.length + ' מילים לרשימת המילים שאני מכיר?')) return;
+                    ids.forEach(id => moveWordToKnownCore(id));
+                } else {
+                    if (!confirm('למחוק ' + ids.length + ' מילים מהמילון?')) return;
+                    ids.forEach(id => deleteWordCore(id));
+                }
+                if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all';
+                save();
+                renderCategories();
+                updateQuizSources();
+                if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
+                exitSelectMode(true);
+                renderFullList();
+                renderKnownList();
+            } else {
+                let restored = [];
+                if (kind === 'move') {
+                    if (!confirm('להחזיר ' + ids.length + ' מילים למילון?')) return;
+                    ids.forEach(id => { const nw = returnKnownCore(id); if (nw) restored.push(nw); });
+                } else {
+                    if (!confirm('למחוק ' + ids.length + ' מילים מרשימת המילים שאני מכיר?')) return;
+                    ids.forEach(id => deleteKnownCore(id));
+                }
+                save();
+                updateQuizSources();
+                exitSelectMode(true);
+                renderKnownList();
+                renderFullList();
+                const noHe = restored.filter(w => !w.he.length).length;
+                if (noHe) alert(noHe + ' מילים חזרו למילון בלי תרגום. אפשר להשלים אותן בעריכה.');
+            }
+        }
+
+        function renderKnownList() {
+            const listDiv = document.getElementById('knownList');
+            if (!listDiv) return;
+            if (!db.known) db.known = [];
+            document.getElementById('knownCount').innerText = `(${db.known.length})`;
+            if (selMode && dictView === 'known') updateBulkBar();
+            listDiv.innerHTML = '';
+            if (!db.known.length) {
+                listDiv.innerHTML = '<div style="font-size:12px; color:#888; text-align:center; padding:10px;">הרשימה ריקה</div>';
+                return;
+            }
+            const sorted = [...db.known].sort((a, b) => (a.en || '').localeCompare(b.en || ''));
+            const fragment = document.createDocumentFragment();
+            sorted.forEach(w => {
+                const div = document.createElement('div');
+                div.className = 'word-item';
+                if (selMode) {
+                    const picked = selSet.has(w.id);
+                    div.style.cursor = 'pointer';
+                    if (picked) div.style.background = 'rgba(26,115,232,0.08)';
+                    div.onclick = () => toggleSel(w.id);
+                } else {
+                    attachRowLongPress(div, w.id);
+                }
+                const info = document.createElement('div');
+                info.style.flex = '1';
+                const title = document.createElement('div');
+                if (db.showSpeaker) {
+                    const spk = document.createElement('span');
+                    spk.className = 'speaker';
+                    spk.textContent = '🔊';
+                    spk.onclick = (ev) => { ev.stopPropagation(); speakText(w.en); };
+                    title.appendChild(spk);
+                    title.appendChild(document.createTextNode(' '));
+                }
+                const strong = document.createElement('strong');
+                strong.textContent = w.en;
+                title.appendChild(strong);
+                info.appendChild(title);
+                if (w.he && w.he.length) {
+                    const chips = document.createElement('div');
+                    chips.className = 'he-chips';
+                    w.he.forEach(h => {
+                        const chip = document.createElement('span');
+                        chip.className = 'chip';
+                        chip.style.cssText = 'cursor:default; font-size:11px; padding:2px 8px;';
+                        chip.textContent = h;
+                        chips.appendChild(chip);
+                    });
+                    info.appendChild(chips);
+                }
+                const actions = document.createElement('div');
+                actions.style.cssText = 'display:flex; gap:5px; align-items:center;';
+                if (selMode) {
+                    const box = document.createElement('span');
+                    box.style.cssText = 'width:22px; height:22px; border:2px solid var(--primary); border-radius:6px; display:inline-block; box-sizing:border-box;';
+                    if (selSet.has(w.id)) box.style.background = 'var(--primary)';
+                    actions.appendChild(box);
+                    div.appendChild(info);
+                    div.appendChild(actions);
+                    fragment.appendChild(div);
+                    return;
+                }
+                const backBtn = document.createElement('button');
+                backBtn.className = 'icon-btn';
+                backBtn.title = 'החזר למילון';
+                backBtn.textContent = '↩️';
+                backBtn.onclick = () => returnToDictionary(w.id);
+                const delBtn = document.createElement('button');
+                delBtn.className = 'icon-btn';
+                delBtn.style.color = 'var(--error)';
+                delBtn.title = 'מחק';
+                delBtn.textContent = '✖';
+                delBtn.onclick = () => deleteKnownWord(w.id);
+                actions.appendChild(backBtn);
+                actions.appendChild(delBtn);
+                div.appendChild(info);
+                div.appendChild(actions);
+                fragment.appendChild(div);
+            });
+            listDiv.appendChild(fragment);
+        }
+
+        function addKnownWord() {
+            if (!db.known) db.known = [];
+            const enInput = document.getElementById('knownInput');
+            const heInput = document.getElementById('knownHeInput');
+            const en = normalizeEn(enInput.value);
+            if (!en) { enInput.focus(); return; }
+            const he = heInput.value.split(',').map(s => s.trim()).filter(Boolean);
+            if (db.known.some(k => normalizeEn(k.en) === en)) {
+                alert('המילה כבר ברשימת המילים שאני מכיר.');
+                enInput.value = ''; heInput.value = ''; enInput.focus(); return;
+            }
+            const inDict = db.words.find(w => normalizeEn(w.en) === en);
+            if (inDict) {
+                if (!confirm('המילה נמצאת במילון. להעביר אותה לרשימת המילים שאני מכיר?')) return;
+                moveToKnown(inDict.id);
+                enInput.value = ''; heInput.value = ''; enInput.focus(); return;
+            }
+            db.known.push({ id: Date.now(), en: en, he: he, addedAt: Date.now() });
+            save();
+            enInput.value = ''; heInput.value = '';
+            renderKnownList();
+            enInput.focus();
+        }
+
+        function moveWordToKnownCore(id) {
+            const w = db.words.find(x => x.id === id);
+            if (!w) return false;
+            if (!db.known) db.known = [];
+            if (!db.known.some(k => normalizeEn(k.en) === normalizeEn(w.en))) {
+                db.known.push({ id: w.id, en: w.en, he: w.he || [], success: w.success || 0, fail: w.fail || 0, addedAt: Date.now() });
+            }
+            db.words = db.words.filter(x => x.id !== id);
+            db.categories.forEach(c => c.wordIds = c.wordIds.filter(wid => wid !== id));
+            return true;
+        }
+
+        function deleteWordCore(id) {
+            db.words = db.words.filter(x => x.id !== id);
+            db.categories.forEach(c => c.wordIds = c.wordIds.filter(wid => wid !== id));
+        }
+
+        function newWordId() {
+            const used = new Set(db.words.map(w => w.id));
+            let id = Date.now();
+            while (used.has(id)) id++;
+            return id;
+        }
+
+        function returnKnownCore(id) {
+            if (!db.known) db.known = [];
+            const k = db.known.find(x => x.id === id);
+            if (!k) return null;
+            db.known = db.known.filter(x => x.id !== id);
+            const newWord = { id: newWordId(), en: k.en, he: k.he || [], success: k.success || 0, fail: k.fail || 0 };
+            db.words.push(newWord);
+            return newWord;
+        }
+
+        function deleteKnownCore(id) {
+            db.known = (db.known || []).filter(x => x.id !== id);
+        }
+
+        function moveToKnown(id) {
+            if (!moveWordToKnownCore(id)) return;
+            if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all';
+            save();
+            closeDeleteModal();
+            renderCategories();
+            renderFullList();
+            updateQuizSources();
+            if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
+            renderKnownList();
+        }
+
+        function returnToDictionary(id) {
+            const newWord = returnKnownCore(id);
+            if (!newWord) return;
+            save();
+            renderKnownList();
+            renderFullList();
+            updateQuizSources();
+            if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
+            if (!newWord.he.length) { openEdit(newWord.id); }
+        }
+
+        function deleteKnownWord(id) {
+            const k = (db.known || []).find(x => x.id === id);
+            if (!k) return;
+            if (!confirm(`למחוק את "${k.en}" מהרשימה?`)) return;
+            deleteKnownCore(id);
+            save();
+            renderKnownList();
+        }
+        
+        function exportDictionary() { 
+            let name = prompt("שם הקובץ?", "EnglishPractice_BETA_Backup"); if (!name) return;
+            const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], {type:'application/json'})); a.download = name + '.json'; a.click();
+        }
+        
+        function importDictionary(e) {
+            const reader = new FileReader();
+            reader.onload = (ev) => { try { tempImportData = JSON.parse(ev.target.result); if (!tempImportData || !Array.isArray(tempImportData.words)) throw new Error(); delete tempImportData._sync; openModalEl('importModal'); } catch(err) { alert("קובץ לא תקין"); } };
+            if (e.target.files.length > 0) reader.readAsText(e.target.files[0]);
+            e.target.value = '';
+        }
+
+        async function executeImport(type) {
+            const data = tempImportData;
+            if (!data) return;
+            if (type === 'replace') {
+                if (!confirm("מחיקת הקיים והחלפה?")) return;
+                if (!await readyToReplace()) return;
+                db = { ...DB_DEFAULTS, ...data, words: data.words, categories: data.categories || [], known: data.known || [], history: data.history || [] };
+                await saveAndReload();
+            } else if (type === 'merge') {
+                const idMap = new Map(); // id in the backup -> id here
+                data.words.forEach(nw => {
+                    const ex = db.words.find(w => normalizeEn(w.en) === normalizeEn(nw.en));
+                    if (ex) { ex.he = Array.from(new Set([...ex.he, ...nw.he])); idMap.set(nw.id, ex.id); }
+                    else {
+                        const id = db.words.some(w => w.id === nw.id) ? newWordId() : nw.id;
+                        db.words.push({...nw, id: id, success:0, fail:0, days: {}, srs: { level: 0, due: '', pass: false }});
+                        idMap.set(nw.id, id);
+                    }
+                });
+                (data.categories || []).forEach(nc => {
+                    const ids = (nc.wordIds || []).filter(id => idMap.has(id)).map(id => idMap.get(id));
+                    const ec = db.categories.find(c => c.name === nc.name);
+                    if (ec) ec.wordIds = Array.from(new Set([...ec.wordIds, ...ids])); else db.categories.push({ name: nc.name, wordIds: ids });
+                });
+                if (!db.known) db.known = [];
+                (data.known || []).forEach(nk => {
+                    if (!db.known.some(k => normalizeEn(k.en) === normalizeEn(nk.en))) db.known.push(nk);
+                });
+                await saveAndReload();
+            }
+        }
+        function closeImportModal() { closeModal('importModal'); tempImportData = null; }
+        function resetAllStats() { if (confirm("לאפס סטטיסטיקה לכל המילים?")) { db.words.forEach(w => { w.success = 0; w.fail = 0; w.days = {}; }); save(); renderFullList(); alert("הסטטיסטיקה אופסה."); } }
+        async function clearAllData() {
+            if (!confirm("למחוק הכל?")) return;
+            if (!await readyToReplace()) return;
+            // Saved as empty data rather than a missing document, so other devices learn about the deletion
+            db = { ...DB_DEFAULTS, words: [], categories: [], known: [], history: [] };
+            if (!currentUser) { syncBase = null; try { localStorage.removeItem(GUEST_KEY); } catch(e) {} }
+            await saveAndReload();
+        }
+        function setQuizMode(m) { quizMode = m; document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.id === 'm-'+m)); setupQuiz(); }
+
+        // ============ מילון מתוך סרט (movie dictionary from subtitles) ============
+        let movieParsed = null;
+        let movieCancel = false;
+        let moviePhase = 0;
+        let movieRunId = 0;
+        let movieLastCatIndex = null;
+
+        const STOPWORDS = new Set(("a about above after again against all am an and any are aren't as at be because been before being below between both but by can can't cannot could couldn't did didn't do does doesn't doing don't down during each few for from further had hadn't has hasn't have haven't having he he'd he'll he's her here here's hers herself him himself his how how's i i'd i'll i'm i've if in into is isn't it it's its itself let's me more most mustn't my myself no nor not of off on once only or other ought our ours ourselves out over own same shan't she she'd she'll she's should shouldn't so some such than that that's the their theirs them themselves then there there's these they they'd they'll they're they've this those through to too under until up very was wasn't we we'd we'll we're we've were weren't what what's when when's where where's which while who who's whom why why's with won't would wouldn't you you'd you'll you're you've your yours yourself yourselves gonna wanna gotta kinda sorta ain't yeah yep nope okay ok oh ah uh um hey hi hello please thanks thank sorry").split(/\s+/));
+
+        function handleSubtitleFile(e) {
+            const file = e.target.files && e.target.files[0];
+            e.target.value = '';
+            if (!file) return;
+            const name = file.name || '';
+            const ext = (name.split('.').pop() || '').toLowerCase();
+            const info = document.getElementById('movieFileInfo');
+            const videoExt = ['mp4', 'mkv', 'avi', 'mov', 'm4v', 'webm', 'wmv', 'flv', 'mpg', 'mpeg'];
+            if (videoExt.indexOf(ext) !== -1 || (file.type || '').indexOf('video/') === 0) {
+                info.innerHTML = '<span style="color:var(--error);">זה קובץ וידאו. הדפדפן לא יודע לחלץ ממנו כתוביות, ולכן אי אפשר לקרוא את המילים מתוכו. צריך קובץ כתוביות באנגלית של אותו סרט (srt או vtt).</span>';
+                document.getElementById('movieSummaryCard').style.display = 'none';
+                return;
+            }
+            info.innerText = 'קורא את ' + name + '...';
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                let text = '';
+                try { text = new TextDecoder('utf-8').decode(ev.target.result); } catch (err) { text = ''; }
+                if (!text || (text.match(/\uFFFD/g) || []).length > 20) {
+                    try { text = new TextDecoder('windows-1252').decode(ev.target.result); } catch (err) {}
+                }
+                finishSubtitleParsing(name, ext, text || '');
+            };
+            reader.onerror = () => { info.innerHTML = '<span style="color:var(--error);">לא הצלחתי לקרוא את הקובץ.</span>'; };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function extractSubtitleText(text, ext) {
+            const t = (text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+            const lines = t.split('\n');
+            const kept = [];
+            if (ext === 'ass' || ext === 'ssa') {
+                lines.forEach(l => {
+                    const m = l.match(/^\s*Dialogue:\s*(.*)$/i);
+                    if (m) {
+                        const parts = m[1].split(',');
+                        kept.push(parts.slice(9).join(','));
+                    }
+                });
+            } else if (ext === 'sub') {
+                lines.forEach(l => {
+                    const m = l.match(/^\s*\{[^}]*\}\{[^}]*\}(.*)$/);
+                    if (m) kept.push(m[1].replace(/\|/g, ' '));
+                });
+            } else {
+                lines.forEach(l => {
+                    const s = l.trim();
+                    if (!s) return;
+                    if (/^\d+$/.test(s)) return;
+                    if (s.indexOf('-->') !== -1) return;
+                    if (/^WEBVTT/i.test(s)) return;
+                    if (/^NOTE\b/i.test(s)) return;
+                    if (/^(align|position|line|size|region|vertical):/i.test(s)) return;
+                    kept.push(s.replace(/^[-\u2013\u2014]+\s*/, '').replace(/^[A-Z][A-Z0-9 .'\-]{1,18}:\s+/, ''));
+                });
+            }
+            return kept.join(' ')
+                .replace(/\{[^}]*\}/g, ' ')
+                .replace(/<[^>]*>/g, ' ')
+                .replace(/\[[^\]]*\]/g, ' ')
+                .replace(/&nbsp;/gi, ' ')
+                .replace(/&amp;/gi, '&')
+                .replace(/&lt;/gi, '<')
+                .replace(/&gt;/gi, '>')
+                .replace(/&#39;/gi, "'")
+                .replace(/&quot;/gi, '"')
+                .replace(/\u266a/g, ' ');
+        }
+
+        function analyzeSubtitleWords(text) {
+            const counts = new Map();
+            const tokens = (text || '').replace(/[\u2019\u2018\u0060]/g, "'").split(/[^A-Za-z']+/);
+            tokens.forEach(tok => {
+                const w = tok.replace(/^'+|'+$/g, '');
+                if (w.length < 2 || w.length > 28) return;
+                const lw = w.toLowerCase();
+                if (/^(.)\1{2,}$/.test(lw)) return;
+                const rec = counts.get(lw) || { count: 0, lower: 0 };
+                rec.count++;
+                if (w === lw) rec.lower++;
+                counts.set(lw, rec);
+            });
+            return counts;
+        }
+
+        function finishSubtitleParsing(fileName, ext, text) {
+            const body = extractSubtitleText(text, ext);
+            const counts = analyzeSubtitleWords(body);
+            const info = document.getElementById('movieFileInfo');
+            if (!counts.size) {
+                info.innerHTML = '<span style="color:var(--error);">לא נמצאו מילים בקובץ. ודא שזה קובץ כתוביות באנגלית (srt / vtt / ass / txt).</span>';
+                document.getElementById('movieSummaryCard').style.display = 'none';
+                return;
+            }
+            movieParsed = { fileName: fileName, ext: ext, counts: counts };
+            info.innerText = 'נטען: ' + fileName;
+            const base = fileName.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ').trim();
+            document.getElementById('movieSourceName').value = base || 'סרט';
+            document.getElementById('movieResultCard').style.display = 'none';
+            document.getElementById('movieProgressCard').style.display = 'none';
+            document.getElementById('movieMinCount').value = 1;
+            document.getElementById('movieSkipNames').checked = true;
+            document.getElementById('movieSkipStopwords').checked = true;
+            document.getElementById('movieSummaryCard').style.display = 'block';
+            renderMoviePreview();
+        }
+
+        function movieCandidates() {
+            if (!movieParsed) return null;
+            const minCount = Math.max(1, parseInt(document.getElementById('movieMinCount').value) || 1);
+            const skipNames = document.getElementById('movieSkipNames').checked;
+            const skipStop = document.getElementById('movieSkipStopwords').checked;
+            const dictByEn = new Map(db.words.map(w => [normalizeEn(w.en), w]));
+            const knownSet = new Set((db.known || []).map(k => normalizeEn(k.en)));
+            const out = { minCount: minCount, skipNames: skipNames, skipStop: skipStop, newWords: [], existing: [], known: 0, names: 0, rare: 0, stop: 0, total: movieParsed.counts.size };
+            movieParsed.counts.forEach((rec, w) => {
+                const ex = dictByEn.get(w);
+                if (ex) { out.existing.push(ex); return; }
+                if (skipStop && STOPWORDS.has(w)) { out.stop++; return; }
+                if (knownSet.has(w)) { out.known++; return; }
+                if (skipNames && rec.lower === 0) { out.names++; return; }
+                if (rec.count < minCount) { out.rare++; return; }
+                out.newWords.push({ en: w, count: rec.count });
+            });
+            out.newWords.sort((a, b) => b.count - a.count || a.en.localeCompare(b.en));
+            return out;
+        }
+
+        function renderMoviePreview() {
+            const c = movieCandidates();
+            if (!c) return;
+            document.getElementById('movieStats').innerHTML =
+                'מילים שונות בקובץ: <strong>' + c.total + '</strong><br>' +
+                'חדשות לתרגום: <strong>' + c.newWords.length + '</strong><br>' +
+                'כבר במילון, ייכנסו למקור כמו שהן: <strong>' + c.existing.length + '</strong><br>' +
+                'ברשימת המילים שאני מכיר, ידולגו: <strong>' + c.known + '</strong><br>' +
+                'מילות תפקוד נפוצות, ידולגו: <strong>' + c.stop + '</strong><br>' +
+                'שמות פרטיים, ידולגו: <strong>' + c.names + '</strong><br>' +
+                'מתחת לסף ההופעות: <strong>' + c.rare + '</strong>' +
+                (c.newWords.length > (db.movieWordLimit || 50) ? '<br><span style="color:var(--warning);">יש ' + c.newWords.length + ' מילים חדשות והמכסה היא ' + (db.movieWordLimit || 50) + '. ייווצרו ' + (db.movieWordLimit || 50) + ' הראשונות לפי שכיחות, והרצה חוזרת של הקובץ תמשיך מהשאר. אפשר לשנות את המכסה <a href="#" onclick="goToSettings(); return false;" style="color:var(--primary);">בהגדרות</a>.</span>' : '') +
+                (c.newWords.length > 40 ? '<br><span style="color:#888;">תרגום ' + Math.min(c.newWords.length, db.movieWordLimit || 50) + ' מילים: החלק הראשון מהיר, והשלמת התרגום השני יכולה לקחת ' + Math.max(1, Math.round(Math.min(c.newWords.length, db.movieWordLimit || 50) * 0.2 / 60)) + ' דקות בערך. אפשר לעצור באמצע ולשמור מה שתורגם.</span>' : '');
+            const preview = document.getElementById('moviePreview');
+            if (!c.newWords.length) {
+                preview.innerHTML = '<span style="font-size:12px; color:#888;">אין מילים חדשות להוסיף.</span>';
+            } else {
+                preview.innerHTML = c.newWords.slice(0, 60).map(w => '<span class="chip" style="cursor:default;">' + w.en + ' <small style="opacity:0.6;">' + w.count + '</small></span>').join('');
+            }
+            document.getElementById('movieCreateBtn').disabled = (c.newWords.length === 0);
+        }
+
+        function resetMovieFlow() {
+            movieParsed = null;
+            movieCancel = false;
+            movieRunId++;
+            document.getElementById('movieSummaryCard').style.display = 'none';
+            document.getElementById('movieProgressCard').style.display = 'none';
+            document.getElementById('movieResultCard').style.display = 'none';
+            document.getElementById('movieFileInfo').innerText = '';
+        }
+
+        function cancelMovieRun() {
+            if (moviePhase === 2) { movieCancel = true; return; }
+            if (!confirm('לבטל את יצירת המילון? לא ייווצר מקור.')) return;
+            movieCancel = true;
+        }
+
+        async function fetchMovieTranslations(word) {
+            const ctrl = ('AbortController' in window) ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+            try {
+                const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=he&dt=t&dt=bd&dt=at&dj=1&q=' + encodeURIComponent(word);
+                const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(r => r.json());
+                const out = [];
+                if (res.sentences && res.sentences[0] && res.sentences[0].trans) out.push(res.sentences[0].trans.trim());
+                if (Array.isArray(res.dict)) {
+                    res.dict.forEach(g => (g.terms || []).forEach(t => {
+                        const c = (t || '').trim();
+                        if (c && out.indexOf(c) === -1) out.push(c);
+                    }));
+                }
+                return out.filter(Boolean).slice(0, 2);
+            } catch (e) {
+                return [];
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
+        }
+
+        function setMovieProgress(done, total, label) {
+            const pct = total ? Math.round((done / total) * 100) : 0;
+            document.getElementById('movieProgressBar').style.width = pct + '%';
+            document.getElementById('movieProgressText').innerText = label + ' ' + done + '/' + total + ' (' + pct + '%)';
+        }
+
+        async function fetchBatchTranslations(words) {
+            const out = new Array(words.length).fill('');
+            if (!words.length) return out;
+            const ctrl = ('AbortController' in window) ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
+            try {
+                const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=he&dt=t&dj=1&q=' + encodeURIComponent(words.join('\n'));
+                const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(r => r.json());
+                if (Array.isArray(res.sentences) && res.sentences.length === words.length) {
+                    res.sentences.forEach((sen, i) => { out[i] = (sen.trans || '').replace(/\s+/g, ' ').trim(); });
+                }
+                return out;
+            } catch (e) {
+                return out;
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
+        }
+
+        async function createMovieDictionary() {
+            const c = movieCandidates();
+            if (!c) return;
+            if (!c.newWords.length) { alert('אין מילים חדשות להוסיף מהקובץ הזה.'); return; }
+            const name = (document.getElementById('movieSourceName').value || 'סרט').trim();
+            document.getElementById('movieSummaryCard').style.display = 'none';
+            document.getElementById('movieResultCard').style.display = 'none';
+            document.getElementById('movieProgressCard').style.display = 'block';
+            document.getElementById('movieCancelBtn').innerText = 'ביטול';
+            document.getElementById('movieProgressBar').style.width = '0%';
+            document.getElementById('movieProgressText').innerText = 'מתחיל...';
+            movieCancel = false;
+            moviePhase = 1;
+            const myRun = ++movieRunId;
+
+            const cap = Math.max(1, db.movieWordLimit || 50);
+            const queue = c.newWords.slice(0, cap);
+            const remaining = Math.max(0, c.newWords.length - queue.length);
+            const results = new Map();
+
+            // Phase 1: one request per 25 words, gives every word its main translation
+            const CHUNK = 25;
+            let done = 0;
+            let deadChunks = 0;
+            for (let i = 0; i < queue.length; i += CHUNK) {
+                if (movieCancel || myRun !== movieRunId) break;
+                const chunk = queue.slice(i, i + CHUNK);
+                const got = await fetchBatchTranslations(chunk.map(w => w.en));
+                let hits = 0;
+                chunk.forEach((w, k) => {
+                    const t = got[k];
+                    if (t && t !== w.en) { results.set(w.en, [t]); hits++; }
+                });
+                deadChunks = hits ? 0 : deadChunks + 1;
+                if (deadChunks >= 2) {
+                    moviePhase = 0;
+                    document.getElementById('movieProgressCard').style.display = 'none';
+                    document.getElementById('movieSummaryCard').style.display = 'block';
+                    alert('התרגום לא זמין כרגע: גוגל לא מחזיר תרגומים מהמכשיר הזה (בדרך כלל בגלל יותר מדי בקשות בזמן קצר). לא נוצר מקור. נסה שוב בעוד כמה דקות.');
+                    return;
+                }
+                done += chunk.length;
+                setMovieProgress(done, queue.length, 'מתרגם');
+            }
+            if (myRun !== movieRunId) return;
+            if (movieCancel) {
+                movieCancel = false;
+                moviePhase = 0;
+                document.getElementById('movieProgressCard').style.display = 'none';
+                document.getElementById('movieSummaryCard').style.display = 'block';
+                return;
+            }
+
+            // Phase 2: per word, add a second translation where Google has one
+            const need = queue.filter(w => !results.has(w.en) || results.get(w.en).length < 2);
+            if (need.length) {
+                moviePhase = 2;
+                document.getElementById('movieCancelBtn').innerText = 'סיים ושמור מה שתורגם';
+                let rIdx = 0;
+                let rDone = 0;
+                let rFails = 0;
+                let rTries = 0;
+                async function enrichWorker() {
+                    while (rIdx < need.length && !movieCancel && myRun === movieRunId) {
+                        const w = need[rIdx++];
+                        const he = await fetchMovieTranslations(w.en);
+                        rTries++;
+                        if (he.length) { results.set(w.en, he); } else { rFails++; }
+                        rDone++;
+                        setMovieProgress(rDone, need.length, 'משלים תרגום שני');
+                        await new Promise(r => setTimeout(r, 140));
+                        if (rTries >= 20 && rFails / rTries > 0.7) { movieCancel = true; }
+                    }
+                }
+                await Promise.all(Array.from({ length: 3 }, enrichWorker));
+            }
+            if (myRun !== movieRunId) return;
+            movieCancel = false;
+            moviePhase = 0;
+
+            let untranslated = 0;
+            queue.forEach(w => { if (!(results.get(w.en) || []).length) untranslated++; });
+            if (queue.length && untranslated / queue.length > 0.5) {
+                document.getElementById('movieProgressCard').style.display = 'none';
+                document.getElementById('movieSummaryCard').style.display = 'block';
+                alert('רוב המילים לא קיבלו תרגום (גוגל לא החזיר תרגומים מהמכשיר הזה כרגע). לא נוצר מקור. נסה שוב בעוד כמה דקות.');
+                return;
+            }
+            const newIds = [];
+            queue.forEach(w => {
+                const he = results.get(w.en) || [];
+                const id = Date.now() + (newIds.length + 1);
+                db.words.push({ id: id, en: w.en, he: he, success: 0, fail: 0, movie: name });
+                newIds.push(id);
+            });
+            const allIds = c.existing.map(w => w.id).concat(newIds);
+            const catName = name || 'סרט';
+            const existingCat = db.categories.find(x => x.name === catName);
+            if (existingCat) {
+                existingCat.wordIds = Array.from(new Set(existingCat.wordIds.concat(allIds)));
+                movieLastCatIndex = db.categories.indexOf(existingCat);
+            } else {
+                db.categories.push({ name: catName, wordIds: allIds });
+                movieLastCatIndex = db.categories.length - 1;
+            }
+            save();
+            renderCategories();
+            renderFullList();
+            updateQuizSources();
+            renderKnownList();
+            if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
+
+            document.getElementById('movieProgressCard').style.display = 'none';
+            const rc = document.getElementById('movieResultCard');
+            let msg;
+            if (existingCat) {
+                msg = 'נוספו <strong>' + newIds.length + '</strong> מילים למקור הקיים <strong>' + catName + '</strong>, שעכשיו יש בו ' + db.categories[movieLastCatIndex].wordIds.length + ' מילים.';
+            } else {
+                msg = 'נוצר מקור <strong>' + catName + '</strong> עם <strong>' + allIds.length + '</strong> מילים: ' + newIds.length + ' מילים חדשות ו-' + c.existing.length + ' מילים שהיו כבר במילון.';
+            }
+            if (untranslated) msg += '<br><span style="color:var(--warning);">' + untranslated + ' מילים לא קיבלו תרגום — אפשר להשלים אותן בעריכה במילון.</span>';
+            if (remaining) msg += '<br><span style="color:var(--warning);">נשארו ' + remaining + ' מילים חדשות שלא נכנסו (המכסה היא ' + cap + '). הרצה חוזרת של אותו קובץ תמשיך מהן, ואפשר גם להעלות את המכסה בהגדרות.</span>';
+            document.getElementById('movieResultText').innerHTML = msg;
+            rc.style.display = 'block';
+        }
+
+        function goToSettings() { showTab('settings', document.getElementById('nav-settings')); }
+
+        function goToMovieSource() {
+            if (movieLastCatIndex !== null && db.categories[movieLastCatIndex]) {
+                currentFilter = movieLastCatIndex;
+                showTab('dictionary', document.getElementById('nav-dictionary'));
+                renderCategories();
+                renderFullList();
+            }
+        }
+
+        // 1. Initialize local UI immediately at startup so it never hangs on "Loading..."
+        initializeAppUI();
+
+        // Changes made offline are sent as soon as the connection is back
+        window.addEventListener('online', () => { if (currentUser) syncWithCloud(); });
+
+        // An installed app stays open in the background for days, so catch up with the other devices on return
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && currentUser) syncWithCloud();
+        });
+
+        // ===== Installing the app and opening it offline =====
+        let installPrompt = null;
+
+        function renderInstallCard() {
+            const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+            document.getElementById('installCard').style.display = installed ? 'none' : 'block';
+            document.getElementById('installBtn').style.display = installPrompt ? 'block' : 'none';
+            const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            document.getElementById('installHelp').innerText = installPrompt
+                ? 'אייקון במסך הבית, חלון משלה, ותרגול גם בלי אינטרנט.'
+                : isApple
+                    ? 'בספארי: לחץ על כפתור השיתוף ובחר "הוספה למסך הבית".'
+                    : 'בתפריט הדפדפן בחר "התקנת האפליקציה" או "הוספה למסך הבית".';
+        }
+
+        async function installApp() {
+            if (!installPrompt) return;
+            const prompt = installPrompt;
+            installPrompt = null; // The browser allows each prompt to be used once
+            await prompt.prompt();
+            renderInstallCard();
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; renderInstallCard(); });
+        window.addEventListener('appinstalled', () => { installPrompt = null; document.getElementById('installCard').style.display = 'none'; });
+        renderInstallCard();
+
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').catch(err => console.error("Service worker error:", err));
+        }
+
+        // 2. Safely initialize Firebase & Cloud Sync
+        try {
+            if (firebaseConfig && firebaseConfig.apiKey) {
+                firebase.initializeApp(firebaseConfig);
+                auth = firebase.auth();
+                firestore = firebase.firestore();
+
+                auth.onAuthStateChanged(async (user) => {
+                    const overlay = document.getElementById('authOverlay');
+                    if (user) {
+                        currentUser = user;
+                        isGuest = false;
+                        try { localStorage.removeItem(GUEST_KEY); } catch(e) {}
+                        overlay.style.display = 'none';
+                        document.getElementById('userInfoDisplay').innerText = `מחובר כ: ${user.email} ✅`;
+                        document.getElementById('logoutBtn').style.display = 'block';
+                        document.getElementById('loginBtnSettings').style.display = 'none';
+                        await loadCloudData();
+                    } else {
+                        currentUser = null;
+                        if (!isGuest && isRememberedGuest()) { isGuest = true; showGuestStatus(); }
+                        if (!isGuest) overlay.style.display = 'flex';
+                    }
+                });
+            } else {
+                document.getElementById('userInfoDisplay').innerText = "מפתח Firebase טרם הוגדר (מצב מקומי)";
+                document.getElementById('loginBtnSettings').style.display = 'block';
+            }
+        } catch (err) {
+            console.error("Firebase Init Error:", err);
+        }
+    </script>
+</body>
+</html>
