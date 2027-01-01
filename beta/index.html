@@ -448,6 +448,14 @@
     <div id="catModal" class="modal"><div class="modal-content" style="padding:25px; display:block;"><h3>שיוך לקטגוריה</h3><div id="catModalList"></div><button onclick="closeCatModal()" style="background:var(--border); color:var(--text); margin-top:15px;">סגור</button></div></div>
     <div id="deleteModal" class="modal"><div class="modal-content" style="padding:25px; text-align:center; display:block;"><h3 style="color:var(--error);">מחיקה</h3><p id="deleteModalText"></p><div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;"><button id="btnRemoveFromCat" style="background:var(--warning); color:#333;">הסר מהקטגוריה</button><button id="btnMoveToKnown" style="background:var(--secondary); color:#202124;">✅ העבר למילים שאני מכיר</button><button id="btnDeleteGlobal" style="background:var(--error);">מחק מהמילון</button><button onclick="closeDeleteModal()" style="background:var(--border); color:var(--text);">ביטול</button></div></div></div>
 
+    <div id="logoutModal" class="modal" style="z-index:10002;">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="logoutTitle" style="text-align:center; padding:25px; display:block; overflow-y:auto;">
+            <h3 id="logoutTitle" style="margin-top:0;"></h3>
+            <p id="logoutText" style="font-size:14px; line-height:1.7; white-space:pre-line;"></p>
+            <div id="logoutButtons" style="display:flex; flex-direction:column; gap:10px; margin-top:20px;"></div>
+        </div>
+    </div>
+
     <div id="importModal" class="modal">
         <div class="modal-content" style="text-align:center; padding:25px; display:block;">
             <h3 style="margin-top:0;">בחירת סוג ייבוא</h3>
@@ -526,6 +534,8 @@
         let currentUser = null;
         let isGuest = false;
         let saveTimeout = null;
+        let leaving = false;    // Logging out or deleting the account: nothing may be uploaded any more
+        let localWiped = false; // The copy on this device was removed: nothing may be written back
 
         // Nothing was ever stored or synced here. Whether the user is new is known only once
         // they continue as a guest, or the cloud confirms that their account has no data.
@@ -582,7 +592,7 @@
         }
 
         function saveLocal() {
-            if (!storageAvailable) return;
+            if (!storageAvailable || localWiped) return;
             try {
                 localStorage.setItem(DB_KEY, JSON.stringify(syncBase ? { ...db, _sync: syncBase } : db));
             } catch(e) {
@@ -748,7 +758,7 @@
 
         // Returns true when the cloud and this device are in step
         function syncWithCloud() {
-            if (!currentUser || !firestore) return Promise.resolve(false);
+            if (!currentUser || !firestore || leaving) return Promise.resolve(false);
             if (syncRunning) { syncAgain = true; return syncRunning; }
             syncRunning = runSync().finally(() => {
                 syncRunning = null;
@@ -763,17 +773,23 @@
                 const sent = cloneData(db);
                 const base = getSyncBase();
                 const docRef = firestore.collection("users").doc(uid);
-                let merged = null;
+                // A deleted account can still hold a valid sign-in for a while. Ask before uploading to it.
+                if (!base) await currentUser.reload();
+                let merged = null, deletedElsewhere = false;
                 await firestore.runTransaction(async (tx) => {
                     const snap = await tx.get(docRef);
                     const remote = snap.exists ? snap.data() : null;
-                    // No document in the cloud: upload what is here, never treat it as "everything was deleted"
+                    // This device synced before and the document is gone: it was deleted for good on another device.
+                    // ("Delete all data" keeps a document, so it does not get here.)
+                    deletedElsewhere = !remote && !!base;
+                    if (deletedElsewhere) return;
                     if (remote) merged = mergeData(base, base ? sent : dropUnclaimedSamples(sent, remote), remote);
                     else if (!base && (freshInstall || isBlank(sent))) merged = mergeData(null, sent, sampleData());
                     else merged = mergeData(null, sent, {});
                     if (!remote || !sameData(merged, remote)) tx.set(docRef, merged);
                 });
-                if (!currentUser || currentUser.uid !== uid) return false;
+                if (leaving || !currentUser || currentUser.uid !== uid) return false;
+                if (deletedElsewhere) { accountDeletedElsewhere(); return false; }
                 // Keep anything the user changed while the request was running
                 const next = mergeData(sent, db, merged);
                 const changedHere = !sameData(next, db);
@@ -784,6 +800,7 @@
                 if (!sameData(next, merged)) syncAgain = true;
                 return true;
             } catch(e) {
+                if (!leaving && isAccountGone(e)) accountDeletedElsewhere();
                 console.error("Cloud Sync Error:", e);
                 return false;
             }
@@ -866,11 +883,190 @@
             document.getElementById('loginBtnSettings').style.display = 'block';
         }
 
-        function logoutFirebase() {
-            if (auth) {
-                auth.signOut().then(() => location.reload());
-            }
+        // ===== Logging out: from this device only, or for good =====
+        const CANCEL_LOGOUT = { text: 'ביטול', run: () => closeModal('logoutModal') };
+
+        // One dialog that changes its content from step to step. No buttons means "please wait".
+        function showLogoutStep(title, text, buttons) {
+            document.getElementById('logoutTitle').innerText = title;
+            document.getElementById('logoutText').innerText = text;
+            const box = document.getElementById('logoutButtons');
+            box.innerHTML = '';
+            (buttons || []).forEach(b => {
+                const el = document.createElement('button');
+                el.innerText = b.text;
+                el.style.background = b.color || 'var(--border)';
+                if (!b.color) el.style.color = 'var(--text)';
+                el.onclick = b.run;
+                box.appendChild(el);
+            });
+            openModalEl('logoutModal');
         }
+
+        function isLogoutOpen() { return document.getElementById('logoutModal').style.display === 'flex'; }
+
+        function logoutFirebase() {
+            if (!auth || !currentUser) return;
+            showLogoutStep('איך להתנתק?',
+                'מהמכשיר הזה בלבד: המילון נשאר שמור בענן, ויחזור כשתתחבר שוב. העותק שבמכשיר הזה יימחק.\n\nלצמיתות: המילון והחשבון באפליקציה נמחקים מהענן ומכל המכשירים.', [
+                { text: 'להתנתק מהמכשיר הזה בלבד', color: 'var(--primary)', run: logoutThisDevice },
+                { text: 'להתנתק לצמיתות ולמחוק הכל', color: 'var(--error)', run: confirmDeleteAccount },
+                CANCEL_LOGOUT
+            ]);
+        }
+
+        // True when the cloud already has everything that is on this device
+        function isAllSynced() { return !!syncBase && sameData(db, JSON.parse(syncBase.json)); }
+
+        async function uploadPending() {
+            clearTimeout(saveTimeout);
+            if (navigator.onLine === false) return;
+            const push = async () => {
+                for (let i = 0; i < 3; i++) {
+                    if (syncRunning) await syncRunning;
+                    if (!await syncWithCloud() || isAllSynced()) return;
+                }
+            };
+            await Promise.race([push(), new Promise(r => setTimeout(r, 10000))]);
+        }
+
+        async function logoutThisDevice() {
+            showLogoutStep('רגע אחד', 'בודק שכל השינויים שמורים בענן...');
+            await uploadPending();
+            if (leaving) return; // Meanwhile it turned out that the account was deleted on another device
+            if (!isLogoutOpen()) { save(); return; }
+            if (isAllSynced()) { await leaveThisDevice(); return; }
+            showLogoutStep('יש שינויים שלא נשמרו בענן',
+                'אין כרגע חיבור לענן. אם תתנתק עכשיו, השינויים האחרונים שעשית במכשיר הזה יאבדו. כדאי לנסות שוב כשיש אינטרנט.', [
+                { text: 'לנסות שוב', color: 'var(--primary)', run: logoutThisDevice },
+                { text: 'להתנתק ולוותר על השינויים', color: 'var(--error)', run: leaveThisDevice },
+                { text: 'ביטול', run: () => { closeModal('logoutModal'); save(); } }
+            ]);
+        }
+
+        async function leaveThisDevice() {
+            leaving = true;
+            try {
+                await auth.signOut();
+            } catch(e) {
+                leaving = false;
+                showLogoutStep('ההתנתקות לא הצליחה', 'המילון נשאר במכשיר ובענן. אפשר לנסות שוב.', [CANCEL_LOGOUT]);
+                return;
+            }
+            wipeLocal();
+            location.reload();
+        }
+
+        function wipeLocal() {
+            localWiped = true;
+            clearTimeout(saveTimeout);
+            try { localStorage.removeItem(DB_KEY); localStorage.removeItem(GUEST_KEY); } catch(e) {}
+        }
+
+        function confirmDeleteAccount() {
+            showLogoutStep('למחוק הכל לצמיתות?',
+                'יימחקו כל המילים, הקטגוריות, הסטטיסטיקה והחשבון שלך באפליקציה, מהענן ומכל המכשירים. אי אפשר לשחזר.\n\nאם יש סיכוי שתרצה לחזור, בטל ושמור קודם גיבוי בהגדרות. קובץ גיבוי שכבר שמרת לא נמחק.\n\nלאישור, Google יבקש ממך להתחבר שוב.', [
+                { text: 'כן, למחוק לצמיתות', color: 'var(--error)', run: deleteAccount },
+                CANCEL_LOGOUT
+            ]);
+        }
+
+        function isAccountGone(e) { return !!e && (e.code === 'auth/user-not-found' || e.code === 'auth/user-token-expired'); }
+
+        // The order matters: a fresh sign-in first, because Google refuses to delete an account without one,
+        // then the cloud, then this device. The local copy is removed only once the cloud copy is gone.
+        async function deleteAccount() {
+            const user = currentUser;
+            const nothingDeleted = text => showLogoutStep('שום דבר לא נמחק', text, [
+                { text: 'לנסות שוב', color: 'var(--error)', run: deleteAccount }, CANCEL_LOGOUT
+            ]);
+            if (navigator.onLine === false) { nothingDeleted('אין חיבור לאינטרנט, ובלעדיו אי אפשר למחוק מהענן.'); return; }
+            showLogoutStep('ממתין לאישור', 'יש לאשר בחלון של Google...', [CANCEL_LOGOUT]);
+            try {
+                const provider = new firebase.auth.GoogleAuthProvider();
+                provider.setCustomParameters({ login_hint: user.email || '' });
+                await user.reauthenticateWithPopup(provider);
+            } catch(e) {
+                if (!isLogoutOpen()) return;
+                const closed = e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request';
+                nothingDeleted(closed ? 'החלון של Google נסגר לפני האישור.'
+                    : e.code === 'auth/user-mismatch' ? 'נבחר חשבון Google אחר. יש לבחור את החשבון ' + user.email + '.'
+                    : 'האישור מול Google לא הצליח: ' + e.message);
+                return;
+            }
+            if (!isLogoutOpen()) return; // Cancelled while the Google window was open
+            showLogoutStep('מוחק...', 'לא לסגור את האפליקציה.');
+            leaving = true;
+            clearTimeout(saveTimeout);
+            try {
+                if (syncRunning) await syncRunning;
+                const docRef = firestore.collection("users").doc(user.uid);
+                // A transaction fails without a connection. A plain delete() would wait and run by surprise later.
+                await firestore.runTransaction(async (tx) => { await tx.get(docRef); tx.delete(docRef); });
+            } catch(e) {
+                console.error("Cloud delete error:", e);
+                leaving = false;
+                showLogoutStep('המחיקה לא הושלמה', e.code === 'permission-denied'
+                    ? 'הענן סירב למחוק את המילון, ולכן הוא עדיין שמור בענן ובמכשיר.'
+                    : 'לא התקבל אישור מהענן שהמילון נמחק. העותק במכשיר לא נמחק. כדאי לבדוק את החיבור ולנסות שוב.', [
+                    { text: 'לנסות שוב', color: 'var(--error)', run: deleteAccount },
+                    { text: 'ביטול', run: () => { closeModal('logoutModal'); save(); } }
+                ]);
+                return;
+            }
+            wipeLocal();
+            await deleteSignIn(user);
+        }
+
+        async function deleteSignIn(user) {
+            showLogoutStep('מוחק...', 'לא לסגור את האפליקציה.');
+            try {
+                await user.delete();
+            } catch(e) {
+                if (!isAccountGone(e)) {
+                    console.error("Account delete error:", e);
+                    showLogoutStep('המילון נמחק, החשבון עדיין לא', 'המילון נמחק מהענן ומהמכשיר הזה, אבל רישום הכניסה שלך לאפליקציה עדיין קיים.', [
+                        { text: 'לנסות שוב למחוק את החשבון', color: 'var(--error)', run: () => deleteSignIn(user) },
+                        { text: 'להתנתק בלי למחוק את החשבון', run: finishLogout }
+                    ]);
+                    return;
+                }
+            }
+            showLogoutStep('הכל נמחק', 'המילון והחשבון נמחקו מהענן ומהמכשיר הזה. מכשיר אחר שמחובר לחשבון ימחק את העותק שלו כשהאפליקציה תיפתח בו עם אינטרנט.', [
+                { text: 'סיום', color: 'var(--primary)', run: finishLogout }
+            ]);
+        }
+
+        async function finishLogout() {
+            try { await auth.signOut(); } catch(e) {}
+            location.reload();
+        }
+
+        // Another device deleted the account: remove the copy here as well, and do not upload it again
+        function accountDeletedElsewhere() {
+            leaving = true;
+            wipeLocal();
+            showLogoutStep('החשבון נמחק', 'המילון נמחק לצמיתות ממכשיר אחר, ולכן הוא הוסר גם מהמכשיר הזה.', [
+                { text: 'הבנתי', color: 'var(--primary)', run: finishLogout }
+            ]);
+        }
+
+        // Data of an account that is no longer signed in here. It must not reach whoever signs in next.
+        function forgetAccountData() {
+            const empty = { ...DB_DEFAULTS, theme: db.theme, words: [], categories: [], known: [], history: [] };
+            syncBase = null;
+            freshInstall = true;
+            applySyncedData(empty);
+            setupQuiz();
+            saveLocal();
+        }
+
+        // Another tab removed the local copy. This one still has it in memory and must not write it back.
+        window.addEventListener('storage', (e) => {
+            if (e.key !== DB_KEY || e.newValue !== null) return;
+            leaving = localWiped = true;
+            location.reload();
+        });
 
         async function loadCloudData() {
             // The screen already shows the local data. syncWithCloud() redraws only if something changed,
@@ -957,6 +1153,7 @@
             const el = document.getElementById(token);
             if (el) el.style.display = 'none';
             if (token === 'editModal' || token === 'catModal') renderFullList();
+            if (token === 'logoutModal' && localWiped) finishLogout();
         });
 
         function openHistory() {
@@ -2421,8 +2618,15 @@
                 firestore = firebase.firestore();
 
                 auth.onAuthStateChanged(async (user) => {
+                    if (leaving) return;
                     const overlay = document.getElementById('authOverlay');
                     if (user) {
+                        if (syncBase && syncBase.uid !== user.uid) {
+                            // What is here came from another account. Words the cloud never got are the user's call.
+                            if (isAllSynced() || !confirm("במכשיר הזה נשארו מילים מחשבון אחר, עם שינויים שלא נשמרו בענן.\nאישור: להוסיף אותן לחשבון הזה.\nביטול: למחוק אותן מהמכשיר.")) forgetAccountData();
+                            syncBase = null;
+                            saveLocal();
+                        }
                         currentUser = user;
                         isGuest = false;
                         try { localStorage.removeItem(GUEST_KEY); } catch(e) {}
@@ -2434,6 +2638,8 @@
                     } else {
                         currentUser = null;
                         if (!isGuest && isRememberedGuest()) { isGuest = true; showGuestStatus(); }
+                        // Signed out without going through the logout dialog, for example because the account was deleted
+                        if (!isGuest && isAllSynced()) forgetAccountData();
                         if (!isGuest) overlay.style.display = 'flex';
                     }
                 });
