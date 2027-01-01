@@ -344,7 +344,7 @@
                     <input type="number" id="movieLimitInput" min="1" max="2000" onchange="saveSettings()">
                 </div>
                 <p style="font-size:11px; color:#888; margin-top:5px;">אם בקובץ יש יותר מילים חדשות מהמכסה, ייכנסו הראשונות לפי שכיחות. הרצה חוזרת של אותו קובץ ממשיכה מהמילים שלא נכנסו.</p>
-                <p style="font-size:11px; color:#888; margin-top:5px;">מילים "חדשות" יופיעו בתדירות גבוהה מאוד במבחן.</p>
+                <p style="font-size:11px; color:#888; margin-top:5px;">מילים "חדשות" נכנסות לתרגול בהדרגה. מהרגע שמילה חדשה הופיעה, היא חוזרת בתדירות גבוהה מאוד עד מספר החזרות הזה. אחר כך התדירות שלה במאגר היומי נקבעת לפי אחוז ההצלחה: ככל שהאחוז נמוך יותר, היא מופיעה יותר.</p>
             </div>
 
             <div class="card">
@@ -1194,6 +1194,13 @@
             return demoted ? 'המילה חזרה למאגר היומי' : '';
         }
 
+        // "New" by the user's setting: asked fewer times in total than newWordLimit
+        function timesAsked(w) { return (w.success || 0) + (w.fail || 0); }
+        function isNewWord(w) { return timesAsked(w) < (db.newWordLimit || DB_DEFAULTS.newWordLimit); }
+
+        // Share of wrong answers over the word's whole history (0 to 1), including answers from before the daily pool
+        function weakness(w) { return timesAsked(w) ? (w.fail || 0) / timesAsked(w) : 0; }
+
         function reviewCorrect(w) {
             return Object.keys(w.days || {}).filter(d => d >= w.srs.due).reduce((n, d) => n + w.days[d][0], 0);
         }
@@ -1208,21 +1215,21 @@
             if (active.length > 1) active = active.filter(w => !avoid.includes(normalizeEn(w.en)));
 
             const today = dayKey();
-            const quota = Math.ceil(recMinAsked() / REC_DAYS);
+            // A word that is always right gets its share of the minimum each day, one that is always wrong three times that
+            const quota = w => Math.ceil(recMinAsked() / REC_DAYS * (1 + 2 * weakness(w)));
             const focus = active.filter(w => {
                 if (isDue(w)) return true;
+                // A new word that was already met keeps coming back until it is no longer new, even past today's quota
+                if (isNewWord(w) && timesAsked(w) > 0 && !isRecommended(w)) return true;
                 const d = (w.days || {})[today] || [0, 0];
-                return Object.keys(w.days || {}).length > 0 && !isRecommended(w) && d[0] + d[1] < quota;
+                return Object.keys(w.days || {}).length > 0 && !isRecommended(w) && d[0] + d[1] < quota(w);
             });
             const useFocus = focus.length > 0 && Math.random() < 1 - 1 / (recMinAsked() + 2);
-            // Finish what is furthest along before spreading to more words; reviews come first
-            const priority = w => isDue(w) ? 1000 : recentStats(w).asked;
+            // Reviews first, then new words, then what is furthest along, before spreading to more words
+            const priority = w => isDue(w) ? 2000 : isNewWord(w) ? 1000 + timesAsked(w) : recentStats(w).asked;
             const weightOf = w => {
-                if (useFocus) return 1;
-                if (isRecommended(w)) return 1;
-                const fail = w.fail || 0, success = w.success || 0;
-                if (success + fail < db.newWordLimit) return 10;
-                return success > fail + 5 ? 1 : 1 + fail * 2;
+                if (isDue(w) || isNewWord(w)) return 10;
+                return isRecommended(w) ? 1 : 1 + 9 * weakness(w); // 100% correct: 1, 50%: 5.5, 0%: 10
             };
             const from = useFocus ? focus.sort((a, b) => priority(b) - priority(a)).slice(0, 10) : active;
             let left = Math.random() * from.reduce((n, w) => n + weightOf(w), 0);
