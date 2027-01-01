@@ -21,8 +21,13 @@ LIVE_CONFIG = '''		  apiKey: "AIzaSyAHC-21WlwH2xeq8spUyI8KtT0AXGow_dQ",
 		  appId: "1:524566443392:web:88e577ce1494e004a4fd65",
 		  measurementId: "G-NCJP622F7G"
 '''
-# Empty until the beta's own Firebase project exists. Never put the live project here.
-BETA_CONFIG = '''		  apiKey: ""
+# The beta's own Firebase project. Never put the live project here.
+BETA_CONFIG = '''		  apiKey: "AIzaSyC1oDq3sITxgazITty7_tCJnpuOazjTdNo",
+		  authDomain: "english-practice-beta.firebaseapp.com",
+		  projectId: "english-practice-beta",
+		  storageBucket: "english-practice-beta.firebasestorage.app",
+		  messagingSenderId: "77796371289",
+		  appId: "1:77796371289:web:f3d8724073d28d3553ba48"
 '''
 
 LIVE_ICON = 'PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiB2aWV3Qm94PSIwIDAgMTI4IDEyOCI+CiAgPGNpcmNsZSBjeD0iNjQiIGN5PSI2NCIgcj0iNjAiIGZpbGw9IiMxYTczZTgiLz4KICA8dGV4dCB4PSI1MCUiIHk9IjU1JSIgZm9udC1mYW1pbHk9IkFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ1IiBmaWxsPSJ3aGl0ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iIGZvbnQtd2VpZ2h0PSJib2xkIj5FUDwvdGV4dD4KPC9zdmc+'
