@@ -430,6 +430,12 @@
         // =========================================================================
 
         const DB_KEY = 'EnglishApp_V8_Pro';
+        const GUEST_KEY = 'EnglishApp_Guest';
+        const DB_DEFAULTS = { theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50 };
+        // Snapshot of the data as it was when this device last synced: { uid, json }.
+        // Comparing against it tells "deleted here" apart from "added elsewhere".
+        // It is stored in the same localStorage entry as the data, so the two always match.
+        let syncBase = null;
         let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, history: [] };
         let storageAvailable = true;
 
@@ -438,6 +444,7 @@
             const localObj = localStorage.getItem(DB_KEY);
             if (localObj) {
                 db = JSON.parse(localObj);
+                if (db._sync) { syncBase = db._sync; delete db._sync; }
                 if (!db.words) db.words = [];
                 if (!db.categories) db.categories = [];
                 if (!db.history) db.history = [];
@@ -460,24 +467,236 @@
         let isGuest = false;
         let saveTimeout = null;
 
-        function save() { 
-            if (storageAvailable) {
-                try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch(e) {}
-            }
-            if (currentUser && !isGuest && firestore) {
-                clearTimeout(saveTimeout);
-                saveTimeout = setTimeout(saveToCloud, 1000);
+        function saveLocal() {
+            if (!storageAvailable) return;
+            try {
+                localStorage.setItem(DB_KEY, JSON.stringify(syncBase ? { ...db, _sync: syncBase } : db));
+            } catch(e) {
+                // Not enough room for the sync snapshot: the data itself matters more
+                try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch(e2) {}
             }
         }
 
-        async function saveToCloud() {
-            if (!currentUser || !firestore) return;
+        function save() { 
+            saveLocal();
+            if (currentUser && !isGuest && firestore) {
+                clearTimeout(saveTimeout);
+                saveTimeout = setTimeout(syncWithCloud, 1000);
+            }
+        }
+
+        // ===== Cloud sync: three-way merge of (last synced, this device, cloud) =====
+        function cloneData(o) { return JSON.parse(JSON.stringify(o)); }
+
+        // Firestore does not keep key order, so compare with sorted keys
+        function stableJson(v) {
+            return JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x))
+                ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x);
+        }
+        function sameData(a, b) { return stableJson(a) === stableJson(b); }
+
+        function mergeValue(base, local, remote) {
+            if (local === undefined) return remote;
+            if (remote === undefined) return local;
+            if (base === undefined) return remote;
+            return sameData(local, base) ? remote : local;
+        }
+
+        // Keys that should exist after the merge: a deletion on either side wins, an addition on either side is kept
+        function mergeKeys(base, local, remote) {
+            const b = new Set(base), l = new Set(local), r = new Set(remote);
+            return [...new Set([...remote, ...local])].filter(k => b.has(k) ? (l.has(k) && r.has(k)) : true);
+        }
+
+        function wordsByKey(list) {
+            const map = new Map();
+            (list || []).forEach(w => {
+                if (!w || !w.en) return;
+                const key = normalizeEn(w.en);
+                const ex = map.get(key);
+                if (ex) ex.he = Array.from(new Set([...ex.he, ...(w.he || [])]));
+                else map.set(key, { ...w, he: [...(w.he || [])] });
+            });
+            return map;
+        }
+
+        function mergeWord(base, local, remote) {
+            if (!local) return remote;
+            if (!remote || sameData(local, remote)) return local;
+            const out = { ...local, ...remote };
+            if (base) Object.keys(out).forEach(k => { out[k] = mergeValue(base[k], local[k], remote[k]); });
+            out.id = remote.id;
+            out.he = mergeKeys(base ? base.he : [], local.he, remote.he);
+            if (!out.he.length) out.he = local.he.length ? local.he : remote.he;
+            ['success', 'fail'].forEach(k => {
+                const l = local[k] || 0, r = remote[k] || 0;
+                // Answers given on two devices add up; without a snapshot keep the larger count
+                out[k] = base ? Math.max(0, r + l - (base[k] || 0)) : Math.max(l, r);
+            });
+            return out;
+        }
+
+        function mergeWordLists(base, local, remote) {
+            const b = wordsByKey(base), l = wordsByKey(local), r = wordsByKey(remote);
+            return new Map(mergeKeys([...b.keys()], [...l.keys()], [...r.keys()]).map(k => [k, mergeWord(b.get(k), l.get(k), r.get(k))]));
+        }
+
+        // Categories keep word ids, which can differ between devices, so merge them by the word itself
+        function categoriesByName(data) {
+            const keysById = new Map();
+            (data.words || []).forEach(w => {
+                if (!w || !w.en) return;
+                if (!keysById.has(w.id)) keysById.set(w.id, []);
+                keysById.get(w.id).push(normalizeEn(w.en));
+            });
+            const map = new Map();
+            (data.categories || []).forEach(c => {
+                const keys = [].concat(...(c.wordIds || []).map(id => keysById.get(id) || []));
+                map.set(c.name, [...new Set([...(map.get(c.name) || []), ...keys])]);
+            });
+            return map;
+        }
+
+        // The same score can appear twice in one minute, so number the repeats
+        function historyByKey(list) {
+            const seen = {}, map = new Map();
+            (list || []).forEach(h => {
+                const k = h.date + '|' + h.score;
+                seen[k] = (seen[k] || 0) + 1;
+                map.set(k + '|' + seen[k], h);
+            });
+            return map;
+        }
+
+        function mergeData(base, local, remote) {
+            base = base || {};
+            const words = mergeWordLists(base.words, local.words, remote.words);
+            const known = mergeWordLists(base.known, local.known, remote.known);
+            // A word belongs to one list only. If both have it, follow the cloud.
+            const remoteKnown = wordsByKey(remote.known), remoteWords = wordsByKey(remote.words);
+            [...words.keys()].forEach(k => {
+                if (!known.has(k)) return;
+                if (remoteKnown.has(k) && !remoteWords.has(k)) words.delete(k); else known.delete(k);
+            });
+            [words, known].forEach(map => {
+                const used = new Set();
+                map.forEach((w, k) => {
+                    let id = w.id;
+                    while (used.has(id)) id++;
+                    used.add(id);
+                    if (id !== w.id) map.set(k, { ...w, id: id });
+                });
+            });
+
+            const bc = categoriesByName(base), lc = categoriesByName(local), rc = categoriesByName(remote);
+            const categories = mergeKeys([...bc.keys()], [...lc.keys()], [...rc.keys()]).map(name => ({
+                name: name,
+                wordIds: mergeKeys(bc.get(name) || [], lc.get(name) || [], rc.get(name) || []).filter(k => words.has(k)).map(k => words.get(k).id)
+            }));
+
+            const bh = historyByKey(base.history), lh = historyByKey(local.history), rh = historyByKey(remote.history);
+            const hist = mergeKeys([...bh.keys()], [...lh.keys()], [...rh.keys()]).map(k => rh.get(k) || lh.get(k)).slice(-50);
+
+            const out = { words: [...words.values()], known: [...known.values()], categories: categories, history: hist };
+            Object.keys(DB_DEFAULTS).forEach(k => {
+                const v = mergeValue(base[k], local[k], remote[k]);
+                out[k] = v === undefined ? DB_DEFAULTS[k] : v;
+            });
+            return cloneData(out);
+        }
+
+        function getSyncBase() {
+            return (syncBase && currentUser && syncBase.uid === currentUser.uid) ? JSON.parse(syncBase.json) : null;
+        }
+
+        let syncRunning = null, syncAgain = false;
+
+        // Returns true when the cloud and this device are in step
+        function syncWithCloud() {
+            if (!currentUser || !firestore) return Promise.resolve(false);
+            if (syncRunning) { syncAgain = true; return syncRunning; }
+            syncRunning = runSync().finally(() => {
+                syncRunning = null;
+                if (syncAgain) { syncAgain = false; save(); }
+            });
+            return syncRunning;
+        }
+
+        async function runSync() {
+            const uid = currentUser.uid;
             try {
-                const cleanDb = JSON.parse(JSON.stringify(db));
-                await firestore.collection("users").doc(currentUser.uid).set(cleanDb);
+                const sent = cloneData(db);
+                const base = getSyncBase();
+                const docRef = firestore.collection("users").doc(uid);
+                let merged = null;
+                await firestore.runTransaction(async (tx) => {
+                    const snap = await tx.get(docRef);
+                    const remote = snap.exists ? snap.data() : null;
+                    // No document in the cloud: upload what is here, never treat it as "everything was deleted"
+                    merged = remote ? mergeData(base, sent, remote) : mergeData(null, sent, {});
+                    if (!remote || !sameData(merged, remote)) tx.set(docRef, merged);
+                });
+                if (!currentUser || currentUser.uid !== uid) return false;
+                // Keep anything the user changed while the request was running
+                const next = mergeData(sent, db, merged);
+                const changedHere = !sameData(next, db);
+                syncBase = { uid: uid, json: JSON.stringify(merged) };
+                if (changedHere) applySyncedData(next);
+                saveLocal();
+                if (!sameData(next, merged)) syncAgain = true;
+                return true;
             } catch(e) {
                 console.error("Cloud Sync Error:", e);
+                return false;
             }
+        }
+
+        // Swap in merged data without disturbing what is on screen
+        function applySyncedData(next) {
+            const nameAt = i => (i !== 'all' && i !== null && db.categories[i]) ? db.categories[i].name : null;
+            const names = [nameAt(currentFilter), nameAt(currentQuizSource), nameAt(movieLastCatIndex)];
+            db = next;
+            const indexes = names.map(n => n === null ? -1 : db.categories.findIndex(c => c.name === n));
+            currentFilter = indexes[0] < 0 ? 'all' : indexes[0];
+            currentQuizSource = indexes[1] < 0 ? 'all' : indexes[1];
+            movieLastCatIndex = indexes[2] < 0 ? null : indexes[2];
+
+            const ids = new Set((dictView === 'dict' ? db.words : db.known).map(w => w.id));
+            [...selSet].forEach(id => { if (!ids.has(id)) selSet.delete(id); });
+
+            const isOpen = id => document.getElementById(id).style.display === 'flex';
+            const active = db.words.find(w => w.id === activeWordId);
+            ['editModal', 'catModal', 'deleteModal'].forEach(id => { if (isOpen(id) && !active) closeModal(id); });
+            if (active && isOpen('editModal')) { updateEditStats(active); refreshEditView(); }
+            if (active && isOpen('catModal')) openCatModal(activeWordId);
+            if (isOpen('historyModal')) renderHistory();
+
+            applyTheme();
+            renderSettings();
+            renderCategories();
+            renderFullList();
+            renderKnownList();
+            updateQuizSources();
+            if (!document.querySelector('#quizOptions .option-btn')) setupQuiz();
+        }
+
+        // Replacing or clearing data needs a snapshot first, otherwise the old cloud words would be merged back in
+        async function readyToReplace() {
+            if (!currentUser || getSyncBase()) return true;
+            if (await syncWithCloud()) return true;
+            alert("אין כרגע חיבור לענן, ולכן הפעולה לא בוצעה. נסה שוב כשיש אינטרנט.");
+            return false;
+        }
+
+        // Give the cloud a few seconds. If it does not answer, the change is saved here and syncs on the next load.
+        async function saveAndReload() {
+            clearTimeout(saveTimeout);
+            saveLocal();
+            if (currentUser) {
+                const push = async () => { if (syncRunning) await syncRunning; await syncWithCloud(); };
+                await Promise.race([push(), new Promise(r => setTimeout(r, 5000))]);
+            }
+            location.reload();
         }
 
         function loginWithGoogle() {
@@ -488,11 +707,20 @@
 
         function continueAsGuest() {
             isGuest = true;
+            try { localStorage.setItem(GUEST_KEY, '1'); } catch(e) {}
+            showGuestStatus();
+            initializeAppUI();
+        }
+
+        function isRememberedGuest() {
+            try { return localStorage.getItem(GUEST_KEY) === '1'; } catch(e) { return false; }
+        }
+
+        function showGuestStatus() {
             document.getElementById('authOverlay').style.display = 'none';
             document.getElementById('userInfoDisplay').innerText = "מצב אורח (הנתונים נשמרים על מכשיר זה בלבד)";
             document.getElementById('logoutBtn').style.display = 'none';
             document.getElementById('loginBtnSettings').style.display = 'block';
-            initializeAppUI();
         }
 
         function logoutFirebase() {
@@ -502,70 +730,21 @@
         }
 
         async function loadCloudData() {
-            if (!currentUser || !firestore) return;
-            try {
-                const docRef = firestore.collection("users").doc(currentUser.uid);
-                const docSnap = await docRef.get();
-                
-                if (docSnap.exists) {
-                    const cloudDb = docSnap.data();
-                    
-                    // Merge local words with cloud words so newly added words are never lost
-                    const mergedWords = [...(cloudDb.words || [])];
-                    if (db.words && db.words.length > 0) {
-                        db.words.forEach(localWord => {
-                            if (!mergedWords.some(cw => cw.en.toLowerCase() === localWord.en.toLowerCase())) {
-                                mergedWords.push(localWord);
-                            }
-                        });
-                    }
-
-                    // Merge local known words with cloud known words
-                    const mergedKnown = [...(cloudDb.known || [])];
-                    if (db.known && db.known.length > 0) {
-                        db.known.forEach(localKnown => {
-                            if (!mergedKnown.some(ck => (ck.en || '').toLowerCase() === (localKnown.en || '').toLowerCase())) {
-                                mergedKnown.push(localKnown);
-                            }
-                        });
-                    }
-
-                    db = {
-                        words: mergedWords,
-                        known: mergedKnown,
-                        categories: (cloudDb.categories && cloudDb.categories.length > 0) ? cloudDb.categories : (db.categories || []),
-                        theme: cloudDb.theme || db.theme || 'light',
-                        sortOrder: cloudDb.sortOrder || db.sortOrder || 'abc',
-                        autoAdvance: cloudDb.autoAdvance !== undefined ? cloudDb.autoAdvance : true,
-                        autoSpeak: cloudDb.autoSpeak !== undefined ? cloudDb.autoSpeak : true,
-                        showSpeaker: cloudDb.showSpeaker !== undefined ? cloudDb.showSpeaker : true,
-                        newWordLimit: cloudDb.newWordLimit || 3,
-                        movieWordLimit: cloudDb.movieWordLimit || db.movieWordLimit || 50,
-                        history: (cloudDb.history && cloudDb.history.length > 0) ? cloudDb.history : (db.history || [])
-                    };
-                    
-                    if (storageAvailable) {
-                        localStorage.setItem(DB_KEY, JSON.stringify(db));
-                    }
-                    await saveToCloud();
-                } else {
-                    await saveToCloud();
-                }
-                initializeAppUI();
-            } catch(e) {
-                console.error("Cloud load error:", e);
-                initializeAppUI();
-            }
+            await syncWithCloud();
+            initializeAppUI();
         }
 
-        function initializeAppUI() {
-            applyTheme();
-            
+        function renderSettings() {
             document.getElementById('autoAdvanceToggle').checked = db.autoAdvance !== false;
             document.getElementById('autoSpeakToggle').checked = db.autoSpeak !== false;
             document.getElementById('showSpeakerToggle').checked = db.showSpeaker !== false;
             document.getElementById('newWordLimitInput').value = db.newWordLimit || 3;
             document.getElementById('movieLimitInput').value = db.movieWordLimit || 50;
+        }
+
+        function initializeAppUI() {
+            applyTheme();
+            renderSettings();
             
             renderCategories(); 
             renderFullList(); 
@@ -966,8 +1145,10 @@
             const isCorrect = isEn ? wordObj.he.includes(selected) : selected === wordObj.en;
 
             if (!currentQuestionAttempted) {
-                if (isCorrect) { wordObj.success++; score++; sessionCorrect++; sessionTotal++; } 
-                else { wordObj.fail++; saveHistory(score); score = 0; sessionTotal++; }
+                // A sync may have replaced the word objects since the question was shown
+                wordObj = db.words.find(w => normalizeEn(w.en) === normalizeEn(wordObj.en)) || wordObj;
+                if (isCorrect) { wordObj.success = (wordObj.success || 0) + 1; score++; sessionCorrect++; sessionTotal++; } 
+                else { wordObj.fail = (wordObj.fail || 0) + 1; saveHistory(score); score = 0; sessionTotal++; }
                 currentQuestionAttempted = true; 
                 save(); updateSessionStats();
             }
@@ -1017,8 +1198,17 @@
             updateEditStats(w);
             openModalEl('editModal');
             refreshEditView();
+            const sugDiv = document.getElementById('googleSuggestions');
+            sugDiv.innerHTML = '';
             const sug = await fetchGoogle(w.en);
-            document.getElementById('googleSuggestions').innerHTML = sug.map(s => `<div class="chip" onclick="addEditVal('${s}')">${s} +</div>`).join('');
+            if (activeWordId !== id) return;
+            sug.forEach(t => {
+                const chip = document.createElement('div');
+                chip.className = 'chip';
+                chip.textContent = t + ' +';
+                chip.onclick = () => addEditVal(t);
+                sugDiv.appendChild(chip);
+            });
         }
         function updateEditStats(w) { const s = w.success || 0; const f = w.fail || 0; const t = s + f; const pct = t > 0 ? Math.round((s/t)*100) : 0; document.getElementById('wordStatsDisplay').innerText = `הצלחות: ${s} | כישלונות: ${f} (${pct}%)`; }
         function resetCurrentWordStats() { const w = db.words.find(w => w.id === activeWordId); if (w) { w.success = 0; w.fail = 0; save(); updateEditStats(w); renderFullList(); } }
@@ -1336,12 +1526,19 @@
             db.categories.forEach(c => c.wordIds = c.wordIds.filter(wid => wid !== id));
         }
 
+        function newWordId() {
+            const used = new Set(db.words.map(w => w.id));
+            let id = Date.now();
+            while (used.has(id)) id++;
+            return id;
+        }
+
         function returnKnownCore(id) {
             if (!db.known) db.known = [];
             const k = db.known.find(x => x.id === id);
             if (!k) return null;
             db.known = db.known.filter(x => x.id !== id);
-            const newWord = { id: Date.now() + Math.floor(Math.random() * 1000), en: k.en, he: k.he || [], success: k.success || 0, fail: k.fail || 0 };
+            const newWord = { id: newWordId(), en: k.en, he: k.he || [], success: k.success || 0, fail: k.fail || 0 };
             db.words.push(newWord);
             return newWord;
         }
@@ -1389,38 +1586,52 @@
         
         function importDictionary(e) {
             const reader = new FileReader();
-            reader.onload = (ev) => { try { tempImportData = JSON.parse(ev.target.result); openModalEl('importModal'); } catch(err) { alert("קובץ לא תקין"); } };
+            reader.onload = (ev) => { try { tempImportData = JSON.parse(ev.target.result); if (!tempImportData || !Array.isArray(tempImportData.words)) throw new Error(); delete tempImportData._sync; openModalEl('importModal'); } catch(err) { alert("קובץ לא תקין"); } };
             if (e.target.files.length > 0) reader.readAsText(e.target.files[0]);
             e.target.value = '';
         }
 
-        function executeImport(type) {
-            if (!tempImportData) return;
+        async function executeImport(type) {
+            const data = tempImportData;
+            if (!data) return;
             if (type === 'replace') {
-                if (confirm("מחיקת הקיים והחלפה?")) { db = tempImportData; save(); location.reload(); }
+                if (!confirm("מחיקת הקיים והחלפה?")) return;
+                if (!await readyToReplace()) return;
+                db = { ...DB_DEFAULTS, ...data, words: data.words, categories: data.categories || [], known: data.known || [], history: data.history || [] };
+                await saveAndReload();
             } else if (type === 'merge') {
-                tempImportData.words.forEach(nw => {
-                    const ex = db.words.find(w => w.en === nw.en);
-                    if (ex) { ex.he = Array.from(new Set([...ex.he, ...nw.he])); } else { db.words.push({...nw, success:0, fail:0}); }
+                const idMap = new Map(); // id in the backup -> id here
+                data.words.forEach(nw => {
+                    const ex = db.words.find(w => normalizeEn(w.en) === normalizeEn(nw.en));
+                    if (ex) { ex.he = Array.from(new Set([...ex.he, ...nw.he])); idMap.set(nw.id, ex.id); }
+                    else {
+                        const id = db.words.some(w => w.id === nw.id) ? newWordId() : nw.id;
+                        db.words.push({...nw, id: id, success:0, fail:0});
+                        idMap.set(nw.id, id);
+                    }
                 });
-                if (tempImportData.categories) {
-                    tempImportData.categories.forEach(nc => {
-                        const ec = db.categories.find(c => c.name === nc.name);
-                        if (ec) ec.wordIds = Array.from(new Set([...ec.wordIds, ...nc.wordIds])); else db.categories.push(nc);
-                    });
-                }
-                if (tempImportData.known) {
-                    if (!db.known) db.known = [];
-                    tempImportData.known.forEach(nk => {
-                        if (!db.known.some(k => normalizeEn(k.en) === normalizeEn(nk.en))) db.known.push(nk);
-                    });
-                }
-                save(); location.reload();
+                (data.categories || []).forEach(nc => {
+                    const ids = (nc.wordIds || []).filter(id => idMap.has(id)).map(id => idMap.get(id));
+                    const ec = db.categories.find(c => c.name === nc.name);
+                    if (ec) ec.wordIds = Array.from(new Set([...ec.wordIds, ...ids])); else db.categories.push({ name: nc.name, wordIds: ids });
+                });
+                if (!db.known) db.known = [];
+                (data.known || []).forEach(nk => {
+                    if (!db.known.some(k => normalizeEn(k.en) === normalizeEn(nk.en))) db.known.push(nk);
+                });
+                await saveAndReload();
             }
         }
         function closeImportModal() { closeModal('importModal'); tempImportData = null; }
         function resetAllStats() { if (confirm("לאפס סטטיסטיקה לכל המילים?")) { db.words.forEach(w => { w.success = 0; w.fail = 0; }); save(); renderFullList(); alert("הסטטיסטיקה אופסה."); } }
-        function clearAllData() { if (confirm("למחוק הכל?")) { localStorage.clear(); if (currentUser && firestore) { firestore.collection("users").doc(currentUser.uid).delete(); } location.reload(); } }
+        async function clearAllData() {
+            if (!confirm("למחוק הכל?")) return;
+            if (!await readyToReplace()) return;
+            // Saved as empty data rather than a missing document, so other devices learn about the deletion
+            db = { ...DB_DEFAULTS, words: [], categories: [], known: [], history: [] };
+            if (!currentUser) { syncBase = null; try { localStorage.removeItem(GUEST_KEY); } catch(e) {} }
+            await saveAndReload();
+        }
         function setQuizMode(m) { quizMode = m; document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.id === 'm-'+m)); setupQuiz(); }
 
         // ============ מילון מתוך סרט (movie dictionary from subtitles) ============
@@ -1785,6 +1996,9 @@
         // 1. Initialize local UI immediately at startup so it never hangs on "Loading..."
         initializeAppUI();
 
+        // Changes made offline are sent as soon as the connection is back
+        window.addEventListener('online', () => { if (currentUser) syncWithCloud(); });
+
         // 2. Safely initialize Firebase & Cloud Sync
         try {
             if (firebaseConfig && firebaseConfig.apiKey) {
@@ -1797,6 +2011,7 @@
                     if (user) {
                         currentUser = user;
                         isGuest = false;
+                        try { localStorage.removeItem(GUEST_KEY); } catch(e) {}
                         overlay.style.display = 'none';
                         document.getElementById('userInfoDisplay').innerText = `מחובר כ: ${user.email} ✅`;
                         document.getElementById('logoutBtn').style.display = 'block';
@@ -1804,6 +2019,7 @@
                         await loadCloudData();
                     } else {
                         currentUser = null;
+                        if (!isGuest && isRememberedGuest()) { isGuest = true; showGuestStatus(); }
                         if (!isGuest) overlay.style.display = 'flex';
                     }
                 });
