@@ -479,6 +479,20 @@
         const DB_KEY = 'EnglishApp_V8_Pro';
         const GUEST_KEY = 'EnglishApp_Guest';
         const DB_DEFAULTS = { theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, recPercent: 85, recMinAsked: 8 };
+        const MIN_WORDS = 20; // The main dictionary cannot be taken below this
+
+        // What a new user starts with: MIN_WORDS words in two categories
+        const SAMPLE_CATEGORIES = [
+            { name: 'אוכל ושתייה', words: [
+                ['bread', 'לחם'], ['water', 'מים'], ['apple', 'תפוח'], ['milk', 'חלב'], ['egg', 'ביצה'],
+                ['cheese', 'גבינה'], ['sugar', 'סוכר'], ['vegetable', 'ירק'], ['breakfast', 'ארוחת בוקר'], ['spoon', 'כף']
+            ] },
+            { name: 'טיולים ונסיעות', words: [
+                ['airport', 'שדה תעופה'], ['ticket', 'כרטיס'], ['suitcase', 'מזוודה'], ['passport', 'דרכון'], ['hotel', 'מלון'],
+                ['train', 'רכבת'], ['beach', 'חוף'], ['map', 'מפה'], ['road', 'כביש'], ['journey', 'מסע']
+            ] }
+        ];
+
         // Snapshot of the data as it was when this device last synced: { uid, json }.
         // Comparing against it tells "deleted here" apart from "added elsewhere".
         // It is stored in the same localStorage entry as the data, so the two always match.
@@ -513,6 +527,60 @@
         let currentUser = null;
         let isGuest = false;
         let saveTimeout = null;
+
+        // Nothing was ever stored or synced here. Whether the user is new is known only once
+        // they continue as a guest, or the cloud confirms that their account has no data.
+        let freshInstall = isBlank(db) && !syncBase;
+
+        function isBlank(data) {
+            return !['words', 'known', 'categories'].some(k => (data[k] || []).length);
+        }
+
+        // `sample` marks a word the user did not add, see dropUnclaimedSamples().
+        // Progress fields are explicit so that a reset also clears them in the cloud.
+        function sampleWords() {
+            return [].concat(...SAMPLE_CATEGORIES.map(c => c.words)).map(([en, he], i) => (
+                { id: i + 1, en: en, he: [he], success: 0, fail: 0, days: {}, srs: { level: 0, due: '', pass: false }, sample: true }
+            ));
+        }
+
+        function sampleData() {
+            const words = sampleWords();
+            const idOf = en => words.find(w => w.en === en).id;
+            return { words: words, known: [], history: [], categories: SAMPLE_CATEGORIES.map(c => ({ name: c.name, wordIds: c.words.map(([en]) => idOf(en)) })) };
+        }
+
+        // Samples a guest was given on this device are not added to an account that already has data.
+        // A sample the user edited or put in a category of their own counts as theirs and is kept.
+        function dropUnclaimedSamples(local, remote) {
+            if (isBlank(remote)) return local;
+            const original = new Map(sampleWords().map(w => [w.en, w.he]));
+            const sampleNames = SAMPLE_CATEGORIES.map(c => c.name);
+            const inCloud = wordsByKey(remote.words);
+            const claimed = new Set([].concat(...local.categories.filter(c => !sampleNames.includes(c.name)).map(c => c.wordIds)));
+            const samples = local.words.filter(w => w.sample && !claimed.has(w.id) && sameData(w.he, original.get(w.en)));
+            const sampleIds = new Set(local.words.filter(w => w.sample).map(w => w.id));
+            // A sample the account also has as a sample stays, so that answers not synced yet are counted
+            const dropped = new Set(samples.filter(w => !(inCloud.get(w.en) || {}).sample).map(w => w.id));
+            return {
+                ...local,
+                words: local.words.filter(w => !dropped.has(w.id)),
+                // The account decides whether its samples are still in the sample categories
+                categories: local.categories.map(c => sampleNames.includes(c.name) ? { ...c, wordIds: c.wordIds.filter(id => !sampleIds.has(id)) } : c)
+                    .filter(c => c.wordIds.length || !sampleNames.includes(c.name))
+            };
+        }
+
+        // Someone who already has fewer than MIN_WORDS keeps them, but cannot go lower
+        function canRemoveWords(count) {
+            const total = db.words.length;
+            if (!count || total - count >= MIN_WORDS) return true;
+            const spare = Math.max(0, total - MIN_WORDS);
+            alert('במילון הראשי צריכות להישאר לפחות ' + MIN_WORDS + ' מילים. יש בו עכשיו ' + total + ', ולכן '
+                + (spare ? 'אפשר להוציא ממנו לכל היותר ' + spare + '.' : 'אי אפשר להוציא ממנו מילים.')
+                + ' כדי להוציא יותר, הוסף קודם מילים חדשות.');
+            return false;
+        }
 
         function saveLocal() {
             if (!storageAvailable) return;
@@ -639,6 +707,13 @@
                 if (!known.has(k)) return;
                 if (remoteKnown.has(k) && !remoteWords.has(k)) words.delete(k); else known.delete(k);
             });
+            // Two devices can each remove words while staying above the minimum, and together go below it.
+            // Then this device's copy of words removed elsewhere is kept, up to the minimum.
+            const localWords = wordsByKey(local.words);
+            if (localWords.size >= MIN_WORDS && remoteWords.size >= MIN_WORDS && words.size < MIN_WORDS) {
+                [...localWords.keys()].filter(k => !words.has(k)).sort((x, y) => known.has(x) - known.has(y))
+                    .slice(0, MIN_WORDS - words.size).forEach(k => { words.set(k, localWords.get(k)); known.delete(k); });
+            }
             [words, known].forEach(map => {
                 const used = new Set();
                 map.forEach((w, k) => {
@@ -694,7 +769,9 @@
                     const snap = await tx.get(docRef);
                     const remote = snap.exists ? snap.data() : null;
                     // No document in the cloud: upload what is here, never treat it as "everything was deleted"
-                    merged = remote ? mergeData(base, sent, remote) : mergeData(null, sent, {});
+                    if (remote) merged = mergeData(base, base ? sent : dropUnclaimedSamples(sent, remote), remote);
+                    else if (!base && (freshInstall || isBlank(sent))) merged = mergeData(null, sent, sampleData());
+                    else merged = mergeData(null, sent, {});
                     if (!remote || !sameData(merged, remote)) tx.set(docRef, merged);
                 });
                 if (!currentUser || currentUser.uid !== uid) return false;
@@ -702,6 +779,7 @@
                 const next = mergeData(sent, db, merged);
                 const changedHere = !sameData(next, db);
                 syncBase = { uid: uid, json: JSON.stringify(merged) };
+                freshInstall = false;
                 if (changedHere) applySyncedData(next);
                 saveLocal();
                 if (!sameData(next, merged)) syncAgain = true;
@@ -770,6 +848,11 @@
             isGuest = true;
             try { localStorage.setItem(GUEST_KEY, '1'); } catch(e) {}
             showGuestStatus();
+            if (isBlank(db) && !syncBase) {
+                Object.assign(db, sampleData());
+                freshInstall = false;
+                saveLocal();
+            }
             initializeAppUI();
         }
 
@@ -1506,7 +1589,7 @@
                 btnCat.onclick = () => { db.categories[currentFilter].wordIds = db.categories[currentFilter].wordIds.filter(wid => wid !== id); save(); closeDeleteModal(); renderFullList(); };
             } else { btnCat.style.display = 'none'; }
             document.getElementById('btnMoveToKnown').onclick = () => moveToKnown(id);
-            document.getElementById('btnDeleteGlobal').onclick = () => { deleteWordCore(id); if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all'; save(); closeDeleteModal(); renderCategories(); renderFullList(); updateQuizSources(); };
+            document.getElementById('btnDeleteGlobal').onclick = () => { if (!canRemoveWords(1)) return; deleteWordCore(id); if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all'; save(); closeDeleteModal(); renderCategories(); renderFullList(); updateQuizSources(); };
         }
         function closeDeleteModal() { closeModal('deleteModal'); }
 
@@ -1646,6 +1729,7 @@
             const ids = Array.from(selSet);
             if (!ids.length) { alert('לא נבחרו מילים.'); return; }
             if (dictView === 'dict') {
+                if (!canRemoveWords(ids.length)) return;
                 if (kind === 'move') {
                     if (!confirm('להעביר ' + ids.length + ' מילים לרשימת המילים שאני מכיר?')) return;
                     ids.forEach(id => moveWordToKnownCore(id));
@@ -1826,7 +1910,7 @@
         }
 
         function moveToKnown(id) {
-            if (!moveWordToKnownCore(id)) return;
+            if (!canRemoveWords(1) || !moveWordToKnownCore(id)) return;
             if (currentFilter !== 'all' && !db.categories[currentFilter]) currentFilter = 'all';
             save();
             closeDeleteModal();
@@ -1869,12 +1953,29 @@
             e.target.value = '';
         }
 
+        // How many words a backup lacks to replace the dictionary without taking it below the minimum
+        function missingWords(data) { return Math.max(0, Math.min(MIN_WORDS, db.words.length) - wordsByKey(data.words).size); }
+
+        // Fill a short backup with sample words, using ones it lists as known only if there is no other choice
+        function addMissingSamples(data, count) {
+            const has = wordsByKey(data.words), known = wordsByKey(data.known);
+            const ids = new Set(data.words.map(w => w.id));
+            const extra = sampleWords().filter(w => !has.has(w.en)).sort((a, b) => known.has(a.en) - known.has(b.en)).slice(0, count);
+            extra.forEach(w => { while (ids.has(w.id)) w.id++; ids.add(w.id); });
+            const added = new Set(extra.map(w => w.en));
+            data.words = data.words.concat(extra);
+            data.known = (data.known || []).filter(k => !added.has(normalizeEn(k.en)));
+        }
+
         async function executeImport(type) {
             const data = tempImportData;
             if (!data) return;
+            data.words.forEach(w => { delete w.sample; }); // Words the user imports are theirs
             if (type === 'replace') {
-                if (!confirm("מחיקת הקיים והחלפה?")) return;
+                const missing = missingWords(data);
+                if (!confirm("מחיקת הקיים והחלפה?" + (missing ? " בגיבוי יש פחות מ-" + MIN_WORDS + " מילים, ולכן יתווספו אליו " + missing + " מילים לדוגמה." : ""))) return;
                 if (!await readyToReplace()) return;
+                addMissingSamples(data, missingWords(data));
                 db = { ...DB_DEFAULTS, ...data, words: data.words, categories: data.categories || [], known: data.known || [], history: data.history || [] };
                 await saveAndReload();
             } else if (type === 'merge') {
@@ -1903,10 +2004,10 @@
         function closeImportModal() { closeModal('importModal'); tempImportData = null; }
         function resetAllStats() { if (confirm("לאפס סטטיסטיקה לכל המילים?")) { db.words.forEach(w => { w.success = 0; w.fail = 0; w.days = {}; }); save(); renderFullList(); alert("הסטטיסטיקה אופסה."); } }
         async function clearAllData() {
-            if (!confirm("למחוק הכל?")) return;
+            if (!confirm("למחוק הכל? המילון יחזור ל-" + MIN_WORDS + " המילים לדוגמה.")) return;
             if (!await readyToReplace()) return;
-            // Saved as empty data rather than a missing document, so other devices learn about the deletion
-            db = { ...DB_DEFAULTS, words: [], categories: [], known: [], history: [] };
+            // Saved as data rather than a missing document, so other devices learn about the deletion
+            db = { ...DB_DEFAULTS, ...sampleData() };
             if (!currentUser) { syncBase = null; try { localStorage.removeItem(GUEST_KEY); } catch(e) {} }
             await saveAndReload();
         }
