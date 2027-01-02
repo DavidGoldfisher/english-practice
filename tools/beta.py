@@ -47,6 +47,7 @@ PAIRS = {
         ('<script src="vendor/firebase-10.7.1/firebase-auth-compat.js">', '<script src="../vendor/firebase-10.7.1/firebase-auth-compat.js">'),
         ('<script src="vendor/firebase-10.7.1/firebase-firestore-compat.js">', '<script src="../vendor/firebase-10.7.1/firebase-firestore-compat.js">'),
         ("const PDFJS_DIR = './vendor/", "const PDFJS_DIR = '../vendor/"),
+        ("const LEMMAS_URL = 'vendor/", "const LEMMAS_URL = '../vendor/"),
         (HEADING + '</h2>', HEADING + BADGE + '</h2>'),
         (LIVE_CONFIG, BETA_CONFIG),
         ("const DB_KEY = 'EnglishApp_V8_Pro';", "const DB_KEY = 'EnglishAppBeta_V8_Pro';"),
