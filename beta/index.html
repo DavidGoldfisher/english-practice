@@ -243,6 +243,7 @@
                     <button onclick="addKnownWord()" style="width:auto; padding:0 16px; margin:0;">+</button>
                 </div>
                 <p style="font-size:11px; color:#888; margin:8px 0 0 0;">מילים ברשימה הזו לא מופיעות בתרגול. אפשר להוסיף כאן ישירות, או להעביר לכאן מילים מהמילון (במחיקה או בסימון כמה מילים).</p>
+                <button id="mergeKnownBtn" onclick="openMergeKnown()" style="display:none; margin-top:12px; padding:10px; font-size:14px;">🔗 מיזוג הטיות למילת בסיס</button>
                 <div id="knownList" style="margin-top:10px; max-height:62vh; overflow-y:auto;"></div>
             </div>
         </div>
@@ -444,6 +445,20 @@
             <div style="padding:10px 20px 20px 20px; border-top:1px solid var(--border);">
                 <button id="recApplyBtn" onclick="applyRecommendations()"></button>
                 <button onclick="closeModal('recModal')" style="background:var(--border); color:var(--text);">אחליט אחר כך</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="mergeKnownModal" class="modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="mergeKnownTitle">
+            <div class="modal-fixed-top">
+                <h3 id="mergeKnownTitle" style="margin:0;">מיזוג הטיות למילת בסיס</h3>
+                <p id="mergeKnownText" style="font-size:12px; color:#888; margin:8px 0 0 0;"></p>
+            </div>
+            <div class="modal-scroll-area" id="mergeKnownList"></div>
+            <div style="padding:15px 20px; border-top:1px solid var(--border);">
+                <button id="mergeKnownApply" onclick="applyMergeKnown()"></button>
+                <button onclick="closeModal('mergeKnownModal')" style="background:var(--border); color:var(--text); margin-top:8px;">ביטול</button>
             </div>
         </div>
     </div>
@@ -2189,6 +2204,7 @@
             if (!db.known) db.known = [];
             document.getElementById('knownCount').innerText = `(${db.known.length})`;
             if (selMode && dictView === 'known') updateBulkBar();
+            document.getElementById('mergeKnownBtn').style.display = selMode || !db.known.length ? 'none' : '';
             listDiv.innerHTML = '';
             if (!db.known.length) {
                 listDiv.innerHTML = '<div style="font-size:12px; color:#888; text-align:center; padding:10px;">הרשימה ריקה</div>';
@@ -2264,6 +2280,116 @@
                 fragment.appendChild(div);
             });
             listDiv.appendChild(fragment);
+        }
+
+        // Known words that share a base word and would change by merging: [{ base, words, blocked }].
+        // blocked: the base word is in the dictionary. A word belongs to one list only, so these stay as they are.
+        function knownMergeGroups() {
+            const groups = new Map();
+            (db.known || []).forEach(k => {
+                const base = baseWord(normalizeEn(k.en));
+                if (!base) return;
+                if (!groups.has(base)) groups.set(base, []);
+                groups.get(base).push(k);
+            });
+            const dict = new Set(db.words.map(w => normalizeEn(w.en)));
+            return [...groups].filter(([base, words]) => words.length > 1 || normalizeEn(words[0].en) !== base)
+                .map(([base, words]) => ({ base: base, words: words, blocked: dict.has(base) }))
+                .sort((a, b) => a.base.localeCompare(b.base));
+        }
+
+        // Shows what would change. Nothing is changed before the user confirms.
+        async function openMergeKnown() {
+            const btn = document.getElementById('mergeKnownBtn');
+            btn.disabled = true;
+            const loaded = await loadLemmas();
+            btn.disabled = false;
+            if (!loaded) { alert('רשימת ההטיות לא נטענה. בדוק את החיבור לאינטרנט ונסה שוב.'); return; }
+            const all = knownMergeGroups();
+            const groups = all.filter(g => !g.blocked), blocked = all.filter(g => g.blocked);
+            if (!all.length) { alert('אין מה למזג: כל המילים ברשימה כבר מילות בסיס, בלי כפילויות.'); return; }
+            document.getElementById('mergeKnownText').textContent = groups.length
+                ? 'אלה השינויים ברשימת המילים שאני מכיר. התרגומים של כל הצורות יישמרו. אפשר לבטל סימון של מילים שלא רוצים למזג. אי אפשר לבטל את המיזוג אחר כך.'
+                : 'אין מילים שאפשר למזג.';
+            const list = document.getElementById('mergeKnownList');
+            list.innerHTML = '';
+            groups.forEach(g => {
+                const row = document.createElement('label');
+                row.className = 'word-item';
+                row.style.cursor = 'pointer';
+                row.innerHTML = '<span dir="ltr" style="flex:1; text-align:left;"><span style="color:#888;"></span> → <strong></strong></span><input type="checkbox" checked style="width:20px; height:20px; margin:0 12px 0 0;">';
+                row.querySelector('span span').textContent = g.words.map(w => w.en).join(', ');
+                row.querySelector('strong').textContent = g.base;
+                const box = row.querySelector('input');
+                box.dataset.base = g.base;
+                box.onchange = updateMergeKnownButton;
+                list.appendChild(row);
+            });
+            if (blocked.length) {
+                const note = document.createElement('p');
+                note.id = 'mergeKnownBlocked';
+                note.style.cssText = 'font-size:12px; color:#888; line-height:1.7;';
+                note.textContent = 'לא ישתנו, כי מילת הבסיס שלהן נמצאת במילון לתרגול: ';
+                const words = document.createElement('bdi');
+                words.textContent = blocked.map(g => g.words.map(w => w.en).join(', ') + ' (' + g.base + ')').join(', ');
+                note.appendChild(words);
+                list.appendChild(note);
+            }
+            updateMergeKnownButton();
+            openModalEl('mergeKnownModal');
+        }
+
+        function mergeKnownPicked() {
+            return Array.from(document.querySelectorAll('#mergeKnownList input:checked')).map(b => b.dataset.base);
+        }
+
+        function updateMergeKnownButton() {
+            const btn = document.getElementById('mergeKnownApply');
+            const count = mergeKnownPicked().length;
+            btn.textContent = count === 1 ? 'מזג למילת בסיס אחת' : 'מזג ל-' + count + ' מילות בסיס';
+            btn.disabled = !count;
+            btn.style.display = document.querySelector('#mergeKnownList input') ? '' : 'none';
+        }
+
+        async function applyMergeKnown() {
+            const picked = new Set(mergeKnownPicked());
+            if (!picked.size) return;
+            const btn = document.getElementById('mergeKnownApply');
+            btn.disabled = true;
+            btn.textContent = 'ממזג...';
+            // The translations of "went" do not fit "go", so a base word that is new to the list gets its own first.
+            // Without a connection the merge still works, with the translations of the forms only.
+            const isNew = g => !g.words.some(w => normalizeEn(w.en) === g.base) && g.words.some(w => (w.he || []).length);
+            const fresh = knownMergeGroups().filter(g => picked.has(g.base) && !g.blocked && isNew(g)).map(g => g.base);
+            const translations = new Map();
+            for (let i = 0; i < fresh.length; i += 25) {
+                const chunk = fresh.slice(i, i + 25);
+                const got = await fetchBatchTranslations(chunk);
+                if (!got.some(Boolean)) break;
+                chunk.forEach((en, k) => { if (got[k] && got[k] !== en) translations.set(en, got[k]); });
+            }
+            // Closed while waiting: the user changed their mind
+            if (document.getElementById('mergeKnownModal').style.display !== 'flex') return;
+            // A sync may have changed the lists meanwhile, so work on them as they are now
+            const groups = knownMergeGroups().filter(g => picked.has(g.base) && !g.blocked);
+            const replaced = new Map(), removed = new Set();
+            groups.forEach(g => {
+                const main = g.words.find(w => normalizeEn(w.en) === g.base) || g.words[0];
+                const rest = g.words.filter(w => w !== main);
+                const out = { ...main, en: g.base };
+                const first = translations.has(g.base) ? [translations.get(g.base)] : [];
+                out.he = [...new Set(first.concat(main.he || [], ...rest.map(w => w.he || [])))];
+                rest.forEach(w => {
+                    out.success = (out.success || 0) + (w.success || 0);
+                    out.fail = (out.fail || 0) + (w.fail || 0);
+                    removed.add(w);
+                });
+                replaced.set(main, out);
+            });
+            db.known = db.known.filter(w => !removed.has(w)).map(w => replaced.get(w) || w);
+            save();
+            closeModal('mergeKnownModal');
+            renderKnownList();
         }
 
         function addKnownWord() {
