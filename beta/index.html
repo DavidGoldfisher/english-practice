@@ -49,6 +49,7 @@
         .header-row { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 20px; }
         .card { background: var(--card-bg); padding: 18px; border-radius: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); width: 100%; margin-bottom: 15px; box-sizing: border-box; transition: 0.3s; }
         
+        textarea { width: 100%; padding: 12px; margin: 8px 0; border: 2px solid var(--border); border-radius: 10px; box-sizing: border-box; font-size: 16px; font-family: inherit; background: var(--card-bg); color: var(--text); resize: vertical; }
         input[type="text"], select { width: 100%; padding: 12px; margin: 8px 0; border: 2px solid var(--border); border-radius: 10px; box-sizing: border-box; font-size: 16px; background: var(--card-bg); color: var(--text); }
         input:focus { border-color: var(--primary); outline: none; }
         
@@ -254,16 +255,19 @@
 
         <div id="tab-movie" class="tab-content">
             <div class="card">
-                <h3 style="margin-top:0;">מילון מתוך סרט 🎬</h3>
-                <p style="font-size:12px; color:#888; margin-top:0;">טוען קובץ כתוביות באנגלית, עובר על כל המילים, ובונה מקור תרגול עם המילים שאתה לא מכיר ועד שני תרגומים לכל מילה.</p>
-                <input type="file" id="subFileInput" accept=".srt,.vtt,.ass,.ssa,.sub,.txt,.mp4,.mkv,.avi,.mov,.m4v,.webm,video/*" style="display:none" onchange="handleSubtitleFile(event)">
-                <button onclick="document.getElementById('subFileInput').click()">📂 בחר קובץ כתוביות</button>
-                <p style="font-size:11px; color:#888; margin-top:8px;">קבצי כתוביות: srt, vtt, ass, ssa, sub, txt. קובץ סרט (mp4/mkv) אי אפשר לקרוא בדפדפן, צריך להוציא ממנו את הכתוביות.</p>
+                <h3 style="margin-top:0;">מילון מתוך טקסטים 📄</h3>
+                <p style="font-size:12px; color:#888; margin-top:0;">לוקח טקסט באנגלית (ספר, מסמך, מייל או כתוביות של סרט), עובר על כל המילים, ובונה מקור תרגול עם המילים שאתה לא מכיר ועד שני תרגומים לכל מילה.</p>
+                <input type="file" id="textFileInput" accept=".srt,.vtt,.ass,.ssa,.sub,.txt,.docx,.pdf,.epub,text/plain,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none" onchange="handleTextFile(event)">
+                <button onclick="document.getElementById('textFileInput').click()">📂 בחר קובץ</button>
+                <p style="font-size:11px; color:#888; margin-top:8px;">אפשר: Word (docx), PDF, ספר EPUB, קובץ txt וכתוביות (srt, vtt, ass, ssa, sub). הקובץ נקרא במכשיר ולא נשלח לשום מקום, רק המילים עצמן נשלחות לתרגום בגוגל.</p>
+                <label for="pasteText" style="font-size:12px;">או הדבק טקסט, למשל מייל או כתבה:</label>
+                <textarea id="pasteText" dir="ltr" rows="5" placeholder="Paste English text here"></textarea>
+                <button onclick="handlePastedText()">מצא מילים בטקסט</button>
                 <div id="movieFileInfo" style="font-size:12px; margin-top:6px; line-height:1.6;"></div>
             </div>
 
             <div id="movieSummaryCard" class="card" style="display:none;">
-                <h3 style="margin-top:0;">מה נמצא בקובץ</h3>
+                <h3 style="margin-top:0;">מה נמצא בטקסט</h3>
                 <label style="font-size:12px;">שם המקור</label>
                 <input type="text" id="movieSourceName">
                 <div id="movieStats" style="font-size:13px; line-height:1.9; margin:10px 0;"></div>
@@ -281,7 +285,7 @@
                 </div>
                 <div style="font-size:12px; color:#888; margin-bottom:6px;">תצוגה מקדימה של המילים הנפוצות:</div>
                 <div id="moviePreview" class="he-chips" style="max-height:190px; overflow-y:auto;"></div>
-                <button id="movieCreateBtn" onclick="createMovieDictionary()" style="margin-top:14px;">צור מילון לסרט</button>
+                <button id="movieCreateBtn" onclick="createMovieDictionary()" style="margin-top:14px;">צור מילון</button>
                 <button onclick="resetMovieFlow()" style="background:var(--border); color:var(--text); margin-top:8px;">ביטול</button>
             </div>
 
@@ -340,10 +344,10 @@
                     <input type="number" id="newWordLimitInput" min="1" max="50" onchange="saveSettings()">
                 </div>
                 <div class="setting-row">
-                    <label for="movieLimitInput">מכסת מילים חדשות בכל יצירת מילון מסרט</label>
+                    <label for="movieLimitInput">מכסת מילים חדשות בכל יצירת מילון מטקסט</label>
                     <input type="number" id="movieLimitInput" min="1" max="2000" onchange="saveSettings()">
                 </div>
-                <p style="font-size:11px; color:#888; margin-top:5px;">אם בקובץ יש יותר מילים חדשות מהמכסה, ייכנסו הראשונות לפי שכיחות. הרצה חוזרת של אותו קובץ ממשיכה מהמילים שלא נכנסו.</p>
+                <p style="font-size:11px; color:#888; margin-top:5px;">אם בטקסט יש יותר מילים חדשות מהמכסה, ייכנסו הראשונות לפי שכיחות. הרצה חוזרת של אותו טקסט ממשיכה מהמילים שלא נכנסו.</p>
                 <p style="font-size:11px; color:#888; margin-top:5px;">מילים "חדשות" נכנסות לתרגול בהדרגה. מהרגע שמילה חדשה הופיעה, היא חוזרת בתדירות גבוהה מאוד עד מספר החזרות הזה. אחר כך התדירות שלה במאגר היומי נקבעת לפי אחוז ההצלחה: ככל שהאחוז נמוך יותר, היא מופיעה יותר.</p>
             </div>
 
@@ -386,7 +390,7 @@
     <div class="nav-bar">
         <div class="nav-item active" id="nav-practice" onclick="showTab('practice', this)">🎓 תרגול</div>
         <div class="nav-item" id="nav-dictionary" onclick="showTab('dictionary', this)">📚 מילון</div>
-        <div class="nav-item" id="nav-movie" onclick="showTab('movie', this)">🎬 סרט</div>
+        <div class="nav-item" id="nav-movie" onclick="showTab('movie', this)">📄 טקסטים</div>
         <div class="nav-item" id="nav-settings" onclick="showTab('settings', this)">⚙️ הגדרות</div>
     </div>
 
@@ -2209,7 +2213,7 @@
         }
         function setQuizMode(m) { quizMode = m; document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.id === 'm-'+m)); setupQuiz(); }
 
-        // ============ מילון מתוך סרט (movie dictionary from subtitles) ============
+        // ============ מילון מתוך טקסט (dictionary from a file or pasted text; "movie" in the names is from when it read only subtitles) ============
         let movieParsed = null;
         let movieCancel = false;
         let moviePhase = 0;
@@ -2218,31 +2222,230 @@
 
         const STOPWORDS = new Set(("a about above after again against all am an and any are aren't as at be because been before being below between both but by can can't cannot could couldn't did didn't do does doesn't doing don't down during each few for from further had hadn't has hasn't have haven't having he he'd he'll he's her here here's hers herself him himself his how how's i i'd i'll i'm i've if in into is isn't it it's its itself let's me more most mustn't my myself no nor not of off on once only or other ought our ours ourselves out over own same shan't she she'd she'll she's should shouldn't so some such than that that's the their theirs them themselves then there there's these they they'd they'll they're they've this those through to too under until up very was wasn't we we'd we'll we're we've were weren't what what's when when's where where's which while who who's whom why why's with won't would wouldn't you you'd you'll you're you've your yours yourself yourselves gonna wanna gotta kinda sorta ain't yeah yep nope okay ok oh ah uh um hey hi hello please thanks thank sorry").split(/\s+/));
 
-        function handleSubtitleFile(e) {
+        const PDFJS_DIR = '../vendor/pdfjs-6.5.438/';
+        const SUBTITLE_EXT = ['srt', 'vtt', 'ass', 'ssa', 'sub'];
+        let textLoadId = 0;
+
+        // An error whose message is meant for the user
+        function textError(message) { const e = new Error(message); e.forUser = true; return e; }
+
+        function showTextError(message) {
+            const info = document.getElementById('movieFileInfo');
+            info.innerText = message;
+            info.style.color = 'var(--error)';
+            movieParsed = null;
+            document.getElementById('movieSummaryCard').style.display = 'none';
+        }
+
+        function showTextInfo(message) {
+            const info = document.getElementById('movieFileInfo');
+            info.innerText = message;
+            info.style.color = '';
+        }
+
+        async function handleTextFile(e) {
             const file = e.target.files && e.target.files[0];
             e.target.value = '';
             if (!file) return;
             const name = file.name || '';
-            const ext = (name.split('.').pop() || '').toLowerCase();
-            const info = document.getElementById('movieFileInfo');
-            const videoExt = ['mp4', 'mkv', 'avi', 'mov', 'm4v', 'webm', 'wmv', 'flv', 'mpg', 'mpeg'];
-            if (videoExt.indexOf(ext) !== -1 || (file.type || '').indexOf('video/') === 0) {
-                info.innerHTML = '<span style="color:var(--error);">זה קובץ וידאו. הדפדפן לא יודע לחלץ ממנו כתוביות, ולכן אי אפשר לקרוא את המילים מתוכו. צריך קובץ כתוביות באנגלית של אותו סרט (srt או vtt).</span>';
-                document.getElementById('movieSummaryCard').style.display = 'none';
-                return;
+            const ext = name.indexOf('.') === -1 ? '' : name.split('.').pop().toLowerCase();
+            const loadId = ++textLoadId;
+            showTextInfo('קורא את ' + name + '...');
+            try {
+                const unsupported = unsupportedFileMessage(ext, file.type || '');
+                if (unsupported) throw textError(unsupported);
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                const onProgress = (page, pages) => { if (loadId === textLoadId) showTextInfo('קורא את ' + name + '... עמוד ' + page + ' מתוך ' + pages); };
+                const text = await readFileText(bytes, ext, onProgress, () => loadId !== textLoadId);
+                if (loadId !== textLoadId) return;
+                finishTextParsing(name.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ').trim(), text, 'נטען: ' + name);
+            } catch (err) {
+                if (loadId !== textLoadId) return;
+                if (!err.forUser) console.error(err);
+                showTextError(err.forUser ? err.message : 'לא הצלחתי לקרוא את הקובץ. ייתכן שהוא פגום. אפשר להעתיק ממנו את הטקסט ולהדביק אותו כאן למטה.');
             }
-            info.innerText = 'קורא את ' + name + '...';
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                let text = '';
-                try { text = new TextDecoder('utf-8').decode(ev.target.result); } catch (err) { text = ''; }
-                if (!text || (text.match(/\uFFFD/g) || []).length > 20) {
-                    try { text = new TextDecoder('windows-1252').decode(ev.target.result); } catch (err) {}
+        }
+
+        function handlePastedText() {
+            const text = document.getElementById('pasteText').value;
+            textLoadId++;
+            if (!text.trim()) { showTextError('עוד לא הודבק טקסט.'); return; }
+            const body = plainOrSubtitleText(text);
+            const firstWords = (body.match(/[A-Za-z][A-Za-z'\u2019]*/g) || []).slice(0, 5).join(' ');
+            finishTextParsing(firstWords, body, 'נקרא הטקסט שהודבק.');
+        }
+
+        function unsupportedFileMessage(ext, type) {
+            if (['mp4', 'mkv', 'avi', 'mov', 'm4v', 'webm', 'wmv', 'flv', 'mpg', 'mpeg'].indexOf(ext) !== -1 || type.indexOf('video/') === 0)
+                return 'זה קובץ וידאו. הדפדפן לא יודע לחלץ ממנו כתוביות. צריך קובץ כתוביות באנגלית של אותו סרט (srt או vtt).';
+            if (type.indexOf('image/') === 0) return 'זו תמונה, ואי אפשר לקרוא ממנה מילים. אם אפשר לסמן ולהעתיק את הטקסט, הדבק אותו כאן למטה.';
+            if (['mobi', 'azw', 'azw3', 'kfx', 'prc'].indexOf(ext) !== -1) return 'ספרי קינדל לא נתמכים. צריך את הספר בפורמט EPUB או PDF.';
+            if (ext === 'doc' || ext === 'rtf' || ext === 'odt') return 'הפורמט הזה לא נתמך. פתח את המסמך ב-Word או ב-Google Docs ושמור אותו כ-docx, או הדבק את הטקסט כאן למטה.';
+            if (['eml', 'msg', 'html', 'htm', 'mht'].indexOf(ext) !== -1) return 'מיילים ודפי אינטרנט שמורים עוד לא נתמכים. העתק את הטקסט והדבק אותו כאן למטה.';
+            if (['xls', 'xlsx', 'ppt', 'pptx'].indexOf(ext) !== -1) return 'גיליונות ומצגות לא נתמכים. העתק את הטקסט והדבק אותו כאן למטה.';
+            return '';
+        }
+
+        // The content decides the type, because phones sometimes hand over files without an extension
+        async function readFileText(bytes, ext, onProgress, isStale) {
+            const head = String.fromCharCode(...bytes.subarray(0, 1024));
+            if (head.indexOf('%PDF-') !== -1) return readPdfText(bytes, onProgress, isStale);
+            if (head.indexOf('PK\x03\x04') === 0) {
+                const zip = openZip(bytes);
+                const docPath = zip.names.find(n => /^word\/document\d*\.xml$/.test(n));
+                if (docPath) return readDocxText(zip, docPath);
+                if (zip.has('META-INF/container.xml')) return readEpubText(zip);
+                throw textError('סוג הקובץ הזה לא נתמך. אפשר Word (docx), PDF, EPUB, txt או כתוביות.');
+            }
+            if (head.indexOf('\xD0\xCF\x11\xE0') === 0) throw textError('זה קובץ Office ישן או נעול בסיסמה. שמור אותו מחדש כ-docx בלי סיסמה, או הדבק את הטקסט כאן למטה.');
+            const text = decodeText(bytes);
+            if (text.indexOf('\0') !== -1) throw textError('זה לא קובץ טקסט. אפשר Word (docx), PDF, EPUB, txt או כתוביות.');
+            return SUBTITLE_EXT.indexOf(ext) !== -1 ? extractSubtitleText(text, ext) : plainOrSubtitleText(text);
+        }
+
+        function decodeText(bytes) {
+            if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
+            if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
+            const text = new TextDecoder('utf-8').decode(bytes);
+            return (text.match(/\uFFFD/g) || []).length > 20 ? new TextDecoder('windows-1252').decode(bytes) : text;
+        }
+
+        // Subtitles are often saved as txt or pasted, and need their timing lines and speaker names removed
+        function plainOrSubtitleText(text) {
+            if (/\d\d:\d\d[.,]\d+\s*-->/.test(text)) return extractSubtitleText(text, 'srt');
+            if (/^\s*\{\d+\}\{\d+\}/m.test(text)) return extractSubtitleText(text, 'sub');
+            return text;
+        }
+
+        // ----- Word and EPUB files are zip archives -----
+        function openZip(bytes) {
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            let end = bytes.length - 22;
+            while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+            if (end < 0) throw new Error('zip: no end record');
+            const entries = new Map();
+            let at = view.getUint32(end + 16, true);
+            for (let left = view.getUint16(end + 10, true); left > 0; left--) {
+                if (view.getUint32(at, true) !== 0x02014b50) throw new Error('zip: bad directory');
+                const nameLength = view.getUint16(at + 28, true);
+                entries.set(new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength)), {
+                    method: view.getUint16(at + 10, true), size: view.getUint32(at + 20, true), offset: view.getUint32(at + 42, true)
+                });
+                at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+            }
+            return {
+                names: Array.from(entries.keys()),
+                has: name => entries.has(name),
+                text: async name => {
+                    const entry = entries.get(name);
+                    if (!entry) throw new Error('zip: missing ' + name);
+                    const start = entry.offset + 30 + view.getUint16(entry.offset + 26, true) + view.getUint16(entry.offset + 28, true);
+                    const data = bytes.subarray(start, start + entry.size);
+                    if (entry.method === 0) return decodeText(data);
+                    if (entry.method !== 8) throw new Error('zip: method ' + entry.method);
+                    let inflate;
+                    try { inflate = new DecompressionStream('deflate-raw'); }
+                    catch (e) { throw textError('הדפדפן הזה ישן מדי לקריאת קובצי Word ו-EPUB. עדכן אותו, או הדבק את הטקסט כאן למטה.'); }
+                    return decodeText(new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(inflate)).arrayBuffer()));
                 }
-                finishSubtitleParsing(name, ext, text || '');
             };
-            reader.onerror = () => { info.innerHTML = '<span style="color:var(--error);">לא הצלחתי לקרוא את הקובץ.</span>'; };
-            reader.readAsArrayBuffer(file);
+        }
+
+        function parseXml(text) { return new DOMParser().parseFromString(text, 'application/xml'); }
+
+        async function readDocxText(zip, docPath) {
+            const out = [];
+            const walk = node => {
+                const tag = node.nodeName;
+                if (tag === 'w:t') { out.push(node.textContent); return; }
+                if (tag === 'mc:Fallback') return; // a second copy of a text box
+                if (tag === 'w:tab' || tag === 'w:br' || tag === 'w:cr') out.push(' ');
+                if (tag === 'w:noBreakHyphen') out.push('-');
+                for (let child = node.firstChild; child; child = child.nextSibling) walk(child);
+                if (tag === 'w:p') out.push('\n');
+            };
+            for (const path of [docPath, 'word/footnotes.xml', 'word/endnotes.xml']) {
+                if (zip.has(path)) walk(parseXml(await zip.text(path)));
+            }
+            return out.join('');
+        }
+
+        const INLINE_TAGS = new Set('a abbr b bdi bdo big cite code del dfn em font i ins kbd mark q s samp small span strong sub sup time tt u var wbr'.split(' '));
+
+        function htmlText(source) {
+            // As XML first: in HTML, a self-closing <title/> would swallow the whole page
+            let doc = new DOMParser().parseFromString(source, 'application/xhtml+xml');
+            if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(source, 'text/html');
+            const out = [];
+            const walk = node => {
+                if (node.nodeType === 3 || node.nodeType === 4) { out.push(node.nodeValue); return; }
+                if (node.nodeType !== 1) return;
+                const tag = node.localName.toLowerCase();
+                if (tag === 'head' || tag === 'script' || tag === 'style') return;
+                const block = !INLINE_TAGS.has(tag);
+                if (block) out.push('\n');
+                for (let child = node.firstChild; child; child = child.nextSibling) walk(child);
+                if (block) out.push('\n');
+            };
+            if (doc.documentElement) walk(doc.documentElement);
+            return out.join('');
+        }
+
+        async function readEpubText(zip) {
+            const byTag = (doc, tag) => Array.from(doc.getElementsByTagNameNS('*', tag));
+            const resolve = (base, href) => decodeURIComponent(new URL(href, 'http://x/' + base).pathname.slice(1));
+            const opfPath = byTag(parseXml(await zip.text('META-INF/container.xml')), 'rootfile')[0].getAttribute('full-path');
+            const opf = parseXml(await zip.text(opfPath));
+            const hrefs = new Map(byTag(opf, 'item').map(item => [item.getAttribute('id'), item.getAttribute('href')]));
+            const pages = byTag(opf, 'itemref').map(ref => hrefs.get(ref.getAttribute('idref'))).filter(Boolean)
+                .map(href => resolve(opfPath, href)).filter(path => zip.has(path));
+            if (zip.has('META-INF/encryption.xml')) {
+                // Many open books encrypt only their fonts
+                const locked = new Set(byTag(parseXml(await zip.text('META-INF/encryption.xml')), 'CipherReference').map(r => resolve('', r.getAttribute('URI'))));
+                if (pages.some(path => locked.has(path))) throw textError('הספר הזה מוגן מפני העתקה, ולכן אי אפשר לקרוא אותו כאן.');
+            }
+            const out = [];
+            for (const path of pages) out.push(htmlText(await zip.text(path)));
+            return out.join('\n');
+        }
+
+        // ----- PDF: the library is loaded only when a PDF is opened -----
+        async function readPdfText(bytes, onProgress, isStale) {
+            let pdfjs;
+            try { pdfjs = await import(PDFJS_DIR + 'pdf.min.mjs'); }
+            catch (e) {
+                console.error(e);
+                throw textError('לא הצלחתי לטעון את קורא ה-PDF. בדוק שיש חיבור לאינטרנט ושהדפדפן מעודכן, ונסה שוב.');
+            }
+            pdfjs.GlobalWorkerOptions.workerSrc = new URL(PDFJS_DIR + 'pdf.worker.min.mjs', location.href).href;
+            const task = pdfjs.getDocument({ data: bytes, verbosity: 0 });
+            try {
+                const pdf = await task.promise;
+                const out = [];
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    if (isStale()) return '';
+                    onProgress(i, pdf.numPages);
+                    const page = await pdf.getPage(i);
+                    const content = await page.getTextContent();
+                    out.push(content.items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join(''));
+                    page.cleanup();
+                }
+                const text = out.join('\n');
+                if (!/[A-Za-z\u0590-\u05ff]{2}/.test(text)) throw textError('אין טקסט ב-PDF הזה. כנראה שזה מסמך סרוק, כלומר תמונות של דפים, ואי אפשר לקרוא ממנו מילים.');
+                return joinHyphenated(text);
+            } catch (e) {
+                if (e.name === 'PasswordException') throw textError('ה-PDF הזה נעול בסיסמה. שמור עותק בלי סיסמה ונסה שוב.');
+                throw e;
+            } finally {
+                task.destroy();
+            }
+        }
+
+        // Printed pages split words at the end of a line: "exam-" + "ple"
+        function joinHyphenated(text) {
+            const whole = new Set(text.toLowerCase().match(/[a-z]+-[a-z]+/g) || []);
+            return text.replace(/([A-Za-z]+)[-\u2010\u00ad][ \t]*\n\s*([a-z]+)/g, (m, a, b) =>
+                whole.has((a + '-' + b).toLowerCase()) ? a + '-' + b : a + b);
         }
 
         function extractSubtitleText(text, ext) {
@@ -2289,7 +2492,7 @@
 
         function analyzeSubtitleWords(text) {
             const counts = new Map();
-            const tokens = (text || '').replace(/[\u2019\u2018\u0060]/g, "'").split(/[^A-Za-z']+/);
+            const tokens = (text || '').normalize('NFKD').replace(/[\u0300-\u036f\u00ad]/g, '').replace(/[\u2019\u2018\u0060]/g, "'").split(/[^A-Za-z']+/);
             tokens.forEach(tok => {
                 const w = tok.replace(/^'+|'+$/g, '');
                 if (w.length < 2 || w.length > 28) return;
@@ -2303,19 +2506,13 @@
             return counts;
         }
 
-        function finishSubtitleParsing(fileName, ext, text) {
-            const body = extractSubtitleText(text, ext);
-            const counts = analyzeSubtitleWords(body);
-            const info = document.getElementById('movieFileInfo');
-            if (!counts.size) {
-                info.innerHTML = '<span style="color:var(--error);">לא נמצאו מילים בקובץ. ודא שזה קובץ כתוביות באנגלית (srt / vtt / ass / txt).</span>';
-                document.getElementById('movieSummaryCard').style.display = 'none';
-                return;
-            }
-            movieParsed = { fileName: fileName, ext: ext, counts: counts };
-            info.innerText = 'נטען: ' + fileName;
-            const base = fileName.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ').trim();
-            document.getElementById('movieSourceName').value = base || 'סרט';
+        function finishTextParsing(sourceName, text, loadedMessage) {
+            // Parts of web and mail addresses are not words
+            const counts = analyzeSubtitleWords(text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ').replace(/[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+/g, ' '));
+            if (!counts.size) { showTextError('לא נמצאו מילים באנגלית בטקסט.'); return; }
+            movieParsed = { counts: counts };
+            showTextInfo(loadedMessage);
+            document.getElementById('movieSourceName').value = sourceName || 'טקסט';
             document.getElementById('movieResultCard').style.display = 'none';
             document.getElementById('movieProgressCard').style.display = 'none';
             document.getElementById('movieMinCount').value = 1;
@@ -2350,14 +2547,14 @@
             const c = movieCandidates();
             if (!c) return;
             document.getElementById('movieStats').innerHTML =
-                'מילים שונות בקובץ: <strong>' + c.total + '</strong><br>' +
+                'מילים שונות בטקסט: <strong>' + c.total + '</strong><br>' +
                 'חדשות לתרגום: <strong>' + c.newWords.length + '</strong><br>' +
                 'כבר במילון, ייכנסו למקור כמו שהן: <strong>' + c.existing.length + '</strong><br>' +
                 'ברשימת המילים שאני מכיר, ידולגו: <strong>' + c.known + '</strong><br>' +
                 'מילות תפקוד נפוצות, ידולגו: <strong>' + c.stop + '</strong><br>' +
                 'שמות פרטיים, ידולגו: <strong>' + c.names + '</strong><br>' +
                 'מתחת לסף ההופעות: <strong>' + c.rare + '</strong>' +
-                (c.newWords.length > (db.movieWordLimit || 50) ? '<br><span style="color:var(--warning);">יש ' + c.newWords.length + ' מילים חדשות והמכסה היא ' + (db.movieWordLimit || 50) + '. ייווצרו ' + (db.movieWordLimit || 50) + ' הראשונות לפי שכיחות, והרצה חוזרת של הקובץ תמשיך מהשאר. אפשר לשנות את המכסה <a href="#" onclick="goToSettings(); return false;" style="color:var(--primary);">בהגדרות</a>.</span>' : '') +
+                (c.newWords.length > (db.movieWordLimit || 50) ? '<br><span style="color:var(--warning);">יש ' + c.newWords.length + ' מילים חדשות והמכסה היא ' + (db.movieWordLimit || 50) + '. ייווצרו ' + (db.movieWordLimit || 50) + ' הראשונות לפי שכיחות, והרצה חוזרת של הטקסט תמשיך מהשאר. אפשר לשנות את המכסה <a href="#" onclick="goToSettings(); return false;" style="color:var(--primary);">בהגדרות</a>.</span>' : '') +
                 (c.newWords.length > 40 ? '<br><span style="color:#888;">תרגום ' + Math.min(c.newWords.length, db.movieWordLimit || 50) + ' מילים: החלק הראשון מהיר, והשלמת התרגום השני יכולה לקחת ' + Math.max(1, Math.round(Math.min(c.newWords.length, db.movieWordLimit || 50) * 0.2 / 60)) + ' דקות בערך. אפשר לעצור באמצע ולשמור מה שתורגם.</span>' : '');
             const preview = document.getElementById('moviePreview');
             if (!c.newWords.length) {
@@ -2369,6 +2566,7 @@
         }
 
         function resetMovieFlow() {
+            textLoadId++;
             movieParsed = null;
             movieCancel = false;
             movieRunId++;
@@ -2434,8 +2632,8 @@
         async function createMovieDictionary() {
             const c = movieCandidates();
             if (!c) return;
-            if (!c.newWords.length) { alert('אין מילים חדשות להוסיף מהקובץ הזה.'); return; }
-            const name = (document.getElementById('movieSourceName').value || 'סרט').trim();
+            if (!c.newWords.length) { alert('אין מילים חדשות להוסיף מהטקסט הזה.'); return; }
+            const name = (document.getElementById('movieSourceName').value || 'טקסט').trim();
             document.getElementById('movieSummaryCard').style.display = 'none';
             document.getElementById('movieResultCard').style.display = 'none';
             document.getElementById('movieProgressCard').style.display = 'block';
@@ -2527,7 +2725,8 @@
                 newIds.push(id);
             });
             const allIds = c.existing.map(w => w.id).concat(newIds);
-            const catName = name || 'סרט';
+            const catName = name || 'טקסט';
+            const catLabel = catName.replace(/&/g, '&amp;').replace(/</g, '&lt;');
             const existingCat = db.categories.find(x => x.name === catName);
             if (existingCat) {
                 existingCat.wordIds = Array.from(new Set(existingCat.wordIds.concat(allIds)));
@@ -2547,12 +2746,12 @@
             const rc = document.getElementById('movieResultCard');
             let msg;
             if (existingCat) {
-                msg = 'נוספו <strong>' + newIds.length + '</strong> מילים למקור הקיים <strong>' + catName + '</strong>, שעכשיו יש בו ' + db.categories[movieLastCatIndex].wordIds.length + ' מילים.';
+                msg = 'נוספו <strong>' + newIds.length + '</strong> מילים למקור הקיים <strong>' + catLabel + '</strong>, שעכשיו יש בו ' + db.categories[movieLastCatIndex].wordIds.length + ' מילים.';
             } else {
-                msg = 'נוצר מקור <strong>' + catName + '</strong> עם <strong>' + allIds.length + '</strong> מילים: ' + newIds.length + ' מילים חדשות ו-' + c.existing.length + ' מילים שהיו כבר במילון.';
+                msg = 'נוצר מקור <strong>' + catLabel + '</strong> עם <strong>' + allIds.length + '</strong> מילים: ' + newIds.length + ' מילים חדשות ו-' + c.existing.length + ' מילים שהיו כבר במילון.';
             }
             if (untranslated) msg += '<br><span style="color:var(--warning);">' + untranslated + ' מילים לא קיבלו תרגום — אפשר להשלים אותן בעריכה במילון.</span>';
-            if (remaining) msg += '<br><span style="color:var(--warning);">נשארו ' + remaining + ' מילים חדשות שלא נכנסו (המכסה היא ' + cap + '). הרצה חוזרת של אותו קובץ תמשיך מהן, ואפשר גם להעלות את המכסה בהגדרות.</span>';
+            if (remaining) msg += '<br><span style="color:var(--warning);">נשארו ' + remaining + ' מילים חדשות שלא נכנסו (המכסה היא ' + cap + '). הרצה חוזרת של אותו טקסט תמשיך מהן, ואפשר גם להעלות את המכסה בהגדרות.</span>';
             document.getElementById('movieResultText').innerHTML = msg;
             rc.style.display = 'block';
         }
