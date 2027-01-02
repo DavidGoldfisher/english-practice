@@ -191,6 +191,7 @@
                     <button id="bulkAction1" onclick="bulkApply('move')" style="background:var(--secondary); color:#202124; font-size:13px; margin:0; padding:10px 6px;">העבר למילים שאני מכיר</button>
                     <button id="bulkAction2" onclick="bulkApply('delete')" style="background:var(--error); font-size:13px; margin:0; padding:10px 6px;">מחק</button>
                 </div>
+                <button id="bulkCatBtn" onclick="openBulkCatModal()" style="font-size:13px; margin:8px 0 0 0; padding:10px 6px;">📂 צרף לקטגוריה</button>
             </div>
 
             <div class="card" id="quickAddCard">
@@ -448,6 +449,29 @@
     </div>
 
     <div id="catModal" class="modal"><div class="modal-content" style="padding:25px; display:block;"><h3>שיוך לקטגוריה</h3><div id="catModalList"></div><button onclick="closeCatModal()" style="background:var(--border); color:var(--text); margin-top:15px;">סגור</button></div></div>
+    <div id="bulkCatModal" class="modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="bulkCatTitle" style="padding:25px; display:block; overflow-y:auto;">
+            <h3 id="bulkCatTitle" style="margin-top:0;"></h3>
+            <div style="display:flex; gap:5px;">
+                <input type="text" id="bulkNewCatInput" placeholder="קטגוריה חדשה..." style="margin:0;" onkeypress="if(event.key === 'Enter') bulkAddToNewCategory()">
+                <button onclick="bulkAddToNewCategory()" style="width:auto; padding:0 15px; margin:0; white-space:nowrap;">צור וצרף</button>
+            </div>
+            <div id="bulkCatList" style="margin-top:15px; max-height:45vh; overflow-y:auto;"></div>
+            <button onclick="closeModal('bulkCatModal')" style="background:var(--border); color:var(--text); margin-top:15px;">ביטול</button>
+        </div>
+    </div>
+    <div id="catDeleteModal" class="modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="catDeleteTitle" style="padding:25px; text-align:center; display:block; overflow-y:auto;">
+            <h3 id="catDeleteTitle" style="color:var(--error); margin-top:0;"></h3>
+            <p id="catDeleteText" style="font-size:14px; line-height:1.7; white-space:pre-line;"></p>
+            <p id="catDeleteBlocked" style="font-size:13px; line-height:1.6; color:var(--error);"></p>
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;">
+                <button id="btnCatOnly" onclick="confirmDeleteCat(false)"></button>
+                <button id="btnCatAndWords" onclick="confirmDeleteCat(true)" style="background:var(--error);"></button>
+                <button onclick="closeModal('catDeleteModal')" style="background:var(--border); color:var(--text);">ביטול</button>
+            </div>
+        </div>
+    </div>
     <div id="deleteModal" class="modal"><div class="modal-content" style="padding:25px; text-align:center; display:block;"><h3 style="color:var(--error);">מחיקה</h3><p id="deleteModalText"></p><div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;"><button id="btnRemoveFromCat" style="background:var(--warning); color:#333;">הסר מהקטגוריה</button><button id="btnMoveToKnown" style="background:var(--secondary); color:#202124;">✅ העבר למילים שאני מכיר</button><button id="btnDeleteGlobal" style="background:var(--error);">מחק מהמילון</button><button onclick="closeDeleteModal()" style="background:var(--border); color:var(--text);">ביטול</button></div></div></div>
 
     <div id="logoutModal" class="modal" style="z-index:10002;">
@@ -828,6 +852,8 @@
             if (active && isOpen('editModal')) { updateEditStats(active); refreshEditView(); }
             if (active && isOpen('catModal')) openCatModal(activeWordId);
             if (isOpen('historyModal')) renderHistory();
+            if (isOpen('bulkCatModal')) { if (selSet.size) renderBulkCatModal(); else closeModal('bulkCatModal'); }
+            if (isOpen('catDeleteModal')) { if (categoryToDelete()) renderCatDeleteModal(); else closeModal('catDeleteModal'); }
 
             applyTheme();
             renderSettings();
@@ -1823,7 +1849,63 @@
                 div.innerHTML += `<span class="chip ${currentFilter === i ? 'selected' : ''}" onclick="filterBy(${i})">${c.name} <small onclick="deleteCat(${i}); event.stopPropagation()" style="font-weight:bold; margin-right:5px; color:var(--error);">✖</small></span>`;
             });
         }
-        function deleteCat(i) { if (confirm("למחוק את הקטגוריה?")) { db.categories.splice(i, 1); currentFilter='all'; if (currentQuizSource == i) currentQuizSource = 'all'; save(); renderCategories(); } }
+        function wordsText(n) { return n === 1 ? 'מילה אחת' : n + ' מילים'; }
+
+        // The dialog keeps the name, because a sync can move the category to another index while it is open
+        let catToDelete = null;
+        function categoryToDelete() { return db.categories.find(c => c.name === catToDelete); }
+        function categoryWordIds(c) { const inCat = new Set(c.wordIds); return db.words.filter(w => inCat.has(w.id)).map(w => w.id); }
+
+        function deleteCat(i) {
+            catToDelete = db.categories[i].name;
+            renderCatDeleteModal();
+            openModalEl('catDeleteModal');
+        }
+
+        function renderCatDeleteModal() {
+            const cat = categoryToDelete();
+            const ids = categoryWordIds(cat), count = ids.length;
+            const others = new Set([].concat(...db.categories.filter(c => c !== cat).map(c => c.wordIds)));
+            const shared = ids.filter(id => others.has(id)).length;
+            const left = db.words.length - count;
+            const blocked = count > 0 && left < MIN_WORDS;
+
+            document.getElementById('catDeleteTitle').textContent = 'מחיקת הקטגוריה "' + cat.name + '"';
+            document.getElementById('catDeleteText').textContent = !count ? 'אין מילים בקטגוריה הזו.'
+                : 'בקטגוריה יש ' + wordsText(count) + '. למחוק גם ' + (count === 1 ? 'אותה' : 'אותן') + ' מהמילון הראשי?'
+                + (shared && !blocked ? '\n' + (shared === 1 ? 'מילה אחת נמצאת' : shared + ' מהן נמצאות') + ' גם בקטגוריות אחרות, ומחיקה מהמילון תסיר אותן גם משם.' : '');
+            const note = document.getElementById('catDeleteBlocked');
+            note.style.display = blocked ? 'block' : 'none';
+            note.textContent = blocked ? 'אי אפשר למחוק את המילים: במילון הראשי צריכות להישאר לפחות ' + MIN_WORDS + ' מילים, ואחרי המחיקה '
+                + (left === 0 ? 'לא תישאר בו אף מילה.' : left === 1 ? 'תישאר בו מילה אחת בלבד.' : 'יישארו בו ' + left + ' בלבד.') + ' אפשר למחוק רק את הקטגוריה.' : '';
+            document.getElementById('btnCatOnly').textContent = count ? 'מחק רק את הקטגוריה, והשאר את המילים' : 'מחק את הקטגוריה';
+            const both = document.getElementById('btnCatAndWords');
+            both.style.display = count ? 'block' : 'none';
+            both.disabled = blocked;
+            both.textContent = 'מחק את הקטגוריה ו' + (count === 1 ? 'את המילה' : 'את ' + count + ' המילים') + ' מהמילון';
+        }
+
+        function confirmDeleteCat(withWords) {
+            const cat = categoryToDelete();
+            if (!cat) { closeModal('catDeleteModal'); return; }
+            if (withWords) {
+                const ids = categoryWordIds(cat);
+                if (!canRemoveWords(ids.length)) return;
+                ids.forEach(id => { deleteWordCore(id); selSet.delete(id); });
+            }
+            const i = db.categories.indexOf(cat);
+            db.categories.splice(i, 1);
+            // The categories after the deleted one moved one place back
+            const shift = (cur, none) => (cur === null || cur === 'all' || Number(cur) === i) ? none : Number(cur) > i ? Number(cur) - 1 : cur;
+            currentFilter = 'all';
+            currentQuizSource = shift(currentQuizSource, 'all');
+            movieLastCatIndex = shift(movieLastCatIndex, null);
+            save();
+            closeModal('catDeleteModal');
+            renderCategories();
+            renderFullList();
+            updateQuizSources();
+        }
         function filterBy(idx) { currentFilter = idx; renderCategories(); renderFullList(); }
 
         async function openEdit(id) {
@@ -1963,6 +2045,7 @@
                 btn1.style.color = '#fff';
                 btn2.innerText = 'מחק מהרשימה';
             }
+            document.getElementById('bulkCatBtn').style.display = dictView === 'dict' ? 'block' : 'none';
             document.getElementById('bulkCount').innerText = 'נבחרו ' + selSet.size;
             const dbBtn = document.getElementById('dictSelectBtn');
             const knBtn = document.getElementById('knownSelectBtn');
@@ -1996,6 +2079,55 @@
             else all.forEach(id => selSet.add(id));
             updateBulkBar();
             if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function openBulkCatModal() {
+            if (!selSet.size) { alert('לא נבחרו מילים.'); return; }
+            document.getElementById('bulkNewCatInput').value = '';
+            renderBulkCatModal();
+            openModalEl('bulkCatModal');
+        }
+
+        function renderBulkCatModal() {
+            const total = selSet.size;
+            document.getElementById('bulkCatTitle').textContent = 'צירוף ' + wordsText(total) + ' לקטגוריה';
+            const list = document.getElementById('bulkCatList');
+            list.innerHTML = '';
+            db.categories.forEach(c => {
+                const has = new Set(c.wordIds.filter(id => selSet.has(id))).size;
+                const btn = document.createElement('button');
+                btn.style.cssText = 'margin:0 0 5px 0; background:var(--bg); color:var(--text); border:1px solid var(--border); padding:10px;';
+                btn.textContent = c.name + (has === total ? ' ✓' : has ? ' (' + has + ' מתוך ' + total + ' כבר בפנים)' : '');
+                btn.disabled = has === total;
+                btn.onclick = () => bulkAddToCategory(c.name);
+                list.appendChild(btn);
+            });
+        }
+
+        function bulkAddToNewCategory() {
+            const input = document.getElementById('bulkNewCatInput');
+            const name = input.value.trim();
+            if (!name) { input.focus(); return; }
+            bulkAddToCategory(name);
+        }
+
+        // Adds the selected words to the category with this name, and creates it if there is none
+        function bulkAddToCategory(name) {
+            let cat = db.categories.find(c => c.name === name);
+            const isNew = !cat;
+            if (isNew) { cat = { name, wordIds: [] }; db.categories.push(cat); }
+            const inCat = new Set(cat.wordIds);
+            const added = [...selSet].filter(id => !inCat.has(id));
+            cat.wordIds = cat.wordIds.concat(added);
+            save();
+            closeModal('bulkCatModal');
+            exitSelectMode(true);
+            renderCategories();
+            renderFullList();
+            updateQuizSources();
+            alert(!added.length ? 'כל המילים שבחרת כבר נמצאות בקטגוריה "' + name + '".'
+                : (isNew ? 'הקטגוריה "' + name + '" נוצרה, ו' : '') + (added.length === 1 ? 'מילה אחת צורפה' : (isNew ? '-' : '') + added.length + ' מילים צורפו')
+                + (isNew ? ' אליה.' : ' לקטגוריה "' + name + '".'));
         }
 
         function bulkApply(kind) {
