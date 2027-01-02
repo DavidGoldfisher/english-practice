@@ -1242,12 +1242,13 @@
         function toggleTheme() { db.theme = db.theme === 'light' ? 'dark' : 'light'; applyTheme(); save(); }
         function applyTheme() { document.documentElement.setAttribute('data-theme', db.theme || 'light'); }
 
-        function speakText(text) {
+        function speakText(text, onDone) {
             if (!text) return;
             if ('speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
                 let utterance = new SpeechSynthesisUtterance(text);
                 utterance.lang = 'en-US';
+                if (onDone) utterance.onend = utterance.onerror = onDone;
                 window.speechSynthesis.speak(utterance);
             }
         }
@@ -1713,7 +1714,10 @@
             renderEditLevel(w);
         }
 
+        let quizRound = 0; // Grows with every question, so a late timer never skips a newer one
+
         function setupQuiz() {
+            quizRound++;
             isProcessing = false;
             currentQuestionAttempted = false;
             renderLearnStatus(); // Also catches a change of day while the app stays open
@@ -1817,8 +1821,18 @@
                 isProcessing = true;
                 document.getElementById('scoreCounter').innerText = `רצף נכון: ${score}`;
                 btn.style.background = 'var(--secondary)'; btn.style.borderColor = 'var(--secondary)'; btn.style.color = 'white';
-                if (db.autoSpeak) speakText("Correct");
-                if (db.autoAdvance) setTimeout(setupQuiz, 1000);
+                const round = quizRound;
+                const answeredAt = Date.now();
+                const advance = () => { if (db.autoAdvance && round === quizRound) setupQuiz(); };
+                if (db.autoSpeak && !isEn && 'speechSynthesis' in window) {
+                    // The question was in Hebrew, so the English word is heard only now. The next
+                    // question waits for it to end; some browsers never report the end, hence the limit.
+                    speakText(correct, () => setTimeout(advance, Math.max(300, 1000 - (Date.now() - answeredAt))));
+                    setTimeout(advance, 5000);
+                } else {
+                    if (db.autoSpeak) speakText("Correct");
+                    setTimeout(advance, 1000);
+                }
             } else {
                 btn.disabled = true; btn.style.background = 'var(--error)'; btn.style.color = 'white';
                 document.getElementById('scoreCounter').innerText = `רצף נכון: ${score}`;
