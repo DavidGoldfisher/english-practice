@@ -49,6 +49,7 @@
         .header-row { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 20px; }
         .card { background: var(--card-bg); padding: 18px; border-radius: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); width: 100%; margin-bottom: 15px; box-sizing: border-box; transition: 0.3s; }
         
+        textarea { width: 100%; padding: 12px; margin: 8px 0; border: 2px solid var(--border); border-radius: 10px; box-sizing: border-box; font-size: 16px; font-family: inherit; background: var(--card-bg); color: var(--text); resize: vertical; }
         input[type="text"], select { width: 100%; padding: 12px; margin: 8px 0; border: 2px solid var(--border); border-radius: 10px; box-sizing: border-box; font-size: 16px; background: var(--card-bg); color: var(--text); }
         input:focus { border-color: var(--primary); outline: none; }
         
@@ -56,6 +57,7 @@
         button:active { transform: scale(0.98); }
         button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
         
+        .add-option { margin-top: 15px; border-top: 1px solid var(--border); padding-top: 15px; }
         .icon-btn { background: none; border: none; cursor: pointer; font-size: 18px; padding: 5px; color: var(--primary); width: auto; margin: 0; }
         .word-item { border-bottom: 1px solid var(--border); padding: 12px 0; display: flex; justify-content: space-between; align-items: center; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
         
@@ -189,6 +191,7 @@
                     <button id="bulkAction1" onclick="bulkApply('move')" style="background:var(--secondary); color:#202124; font-size:13px; margin:0; padding:10px 6px;">העבר למילים שאני מכיר</button>
                     <button id="bulkAction2" onclick="bulkApply('delete')" style="background:var(--error); font-size:13px; margin:0; padding:10px 6px;">מחק</button>
                 </div>
+                <button id="bulkCatBtn" onclick="openBulkCatModal()" style="font-size:13px; margin:8px 0 0 0; padding:10px 6px;">📂 צרף לקטגוריה</button>
             </div>
 
             <div class="card" id="quickAddCard">
@@ -198,15 +201,7 @@
                 </div>
                 <button onclick="translateNewWord()">חפש בגוגל 🔍</button>
                 
-                <div id="addArea" style="display:none; margin-top:15px; border-top:1px solid var(--border); padding-top:15px;">
-                    <div style="display:flex; justify-content:space-between;">
-                        <span class="toggle-link" id="toggleAllBtn" onclick="toggleAllAdd()" style="color:var(--primary); cursor:pointer; font-size:12px;">בחר הכל</span>
-                        <span class="icon-btn" id="addSpeakerBtn" onclick="speakText(document.getElementById('wordInput').value)">🔊 שמע</span>
-                    </div>
-                    <div id="addOptionsList" class="he-chips" style="margin:10px 0;"></div>
-                    <input type="text" id="manualAddInput" placeholder="תרגום ידני..." onkeypress="if(event.key === 'Enter') confirmAdd()">
-                    <button class="secondary-btn" onclick="confirmAdd()">שמור למילון ✅</button>
-                </div>
+                <div id="addArea" style="display:none;"></div>
             </div>
 
             <div class="card" id="catCard">
@@ -248,22 +243,26 @@
                     <button onclick="addKnownWord()" style="width:auto; padding:0 16px; margin:0;">+</button>
                 </div>
                 <p style="font-size:11px; color:#888; margin:8px 0 0 0;">מילים ברשימה הזו לא מופיעות בתרגול. אפשר להוסיף כאן ישירות, או להעביר לכאן מילים מהמילון (במחיקה או בסימון כמה מילים).</p>
+                <button id="mergeKnownBtn" onclick="openMergeKnown()" style="display:none; margin-top:12px; padding:10px; font-size:14px;">🔗 מיזוג הטיות למילת בסיס</button>
                 <div id="knownList" style="margin-top:10px; max-height:62vh; overflow-y:auto;"></div>
             </div>
         </div>
 
         <div id="tab-movie" class="tab-content">
             <div class="card">
-                <h3 style="margin-top:0;">מילון מתוך סרט 🎬</h3>
-                <p style="font-size:12px; color:#888; margin-top:0;">טוען קובץ כתוביות באנגלית, עובר על כל המילים, ובונה מקור תרגול עם המילים שאתה לא מכיר ועד שני תרגומים לכל מילה.</p>
-                <input type="file" id="subFileInput" accept=".srt,.vtt,.ass,.ssa,.sub,.txt,.mp4,.mkv,.avi,.mov,.m4v,.webm,video/*" style="display:none" onchange="handleSubtitleFile(event)">
-                <button onclick="document.getElementById('subFileInput').click()">📂 בחר קובץ כתוביות</button>
-                <p style="font-size:11px; color:#888; margin-top:8px;">קבצי כתוביות: srt, vtt, ass, ssa, sub, txt. קובץ סרט (mp4/mkv) אי אפשר לקרוא בדפדפן, צריך להוציא ממנו את הכתוביות.</p>
+                <h3 style="margin-top:0;">מילון מתוך טקסטים 📄</h3>
+                <p style="font-size:12px; color:#888; margin-top:0;">לוקח טקסט באנגלית (ספר, מסמך, מייל או כתוביות של סרט), עובר על כל המילים, ובונה מקור תרגול עם המילים שאתה לא מכיר ועד שני תרגומים לכל מילה.</p>
+                <input type="file" id="textFileInput" accept=".srt,.vtt,.ass,.ssa,.sub,.txt,.docx,.pdf,.epub,text/plain,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none" onchange="handleTextFile(event)">
+                <button onclick="document.getElementById('textFileInput').click()">📂 בחר קובץ</button>
+                <p style="font-size:11px; color:#888; margin-top:8px;">אפשר: Word (docx), PDF, ספר EPUB, קובץ txt וכתוביות (srt, vtt, ass, ssa, sub). הקובץ נקרא במכשיר ולא נשלח לשום מקום, רק המילים עצמן נשלחות לתרגום בגוגל.</p>
+                <label for="pasteText" style="font-size:12px;">או הדבק טקסט, למשל מייל או כתבה:</label>
+                <textarea id="pasteText" dir="ltr" rows="5" placeholder="Paste English text here"></textarea>
+                <button onclick="handlePastedText()">מצא מילים בטקסט</button>
                 <div id="movieFileInfo" style="font-size:12px; margin-top:6px; line-height:1.6;"></div>
             </div>
 
             <div id="movieSummaryCard" class="card" style="display:none;">
-                <h3 style="margin-top:0;">מה נמצא בקובץ</h3>
+                <h3 style="margin-top:0;">מה נמצא בטקסט</h3>
                 <label style="font-size:12px;">שם המקור</label>
                 <input type="text" id="movieSourceName">
                 <div id="movieStats" style="font-size:13px; line-height:1.9; margin:10px 0;"></div>
@@ -281,7 +280,7 @@
                 </div>
                 <div style="font-size:12px; color:#888; margin-bottom:6px;">תצוגה מקדימה של המילים הנפוצות:</div>
                 <div id="moviePreview" class="he-chips" style="max-height:190px; overflow-y:auto;"></div>
-                <button id="movieCreateBtn" onclick="createMovieDictionary()" style="margin-top:14px;">צור מילון לסרט</button>
+                <button id="movieCreateBtn" onclick="createMovieDictionary()" style="margin-top:14px;">צור מילון</button>
                 <button onclick="resetMovieFlow()" style="background:var(--border); color:var(--text); margin-top:8px;">ביטול</button>
             </div>
 
@@ -340,10 +339,15 @@
                     <input type="number" id="newWordLimitInput" min="1" max="50" onchange="saveSettings()">
                 </div>
                 <div class="setting-row">
-                    <label for="movieLimitInput">מכסת מילים חדשות בכל יצירת מילון מסרט</label>
+                    <label for="movieLimitInput">מכסת מילים חדשות בכל יצירת מילון מטקסט</label>
                     <input type="number" id="movieLimitInput" min="1" max="2000" onchange="saveSettings()">
                 </div>
-                <p style="font-size:11px; color:#888; margin-top:5px;">אם בקובץ יש יותר מילים חדשות מהמכסה, ייכנסו הראשונות לפי שכיחות. הרצה חוזרת של אותו קובץ ממשיכה מהמילים שלא נכנסו.</p>
+                <p style="font-size:11px; color:#888; margin-top:5px;">אם בטקסט יש יותר מילים חדשות מהמכסה, ייכנסו הראשונות לפי שכיחות. הרצה חוזרת של אותו טקסט ממשיכה מהמילים שלא נכנסו.</p>
+                <div class="setting-row">
+                    <label for="baseWordsToggle">ביצירת מילון מטקסט, לשמור רק מילות בסיס</label>
+                    <input type="checkbox" id="baseWordsToggle" onchange="saveSettings()">
+                </div>
+                <p style="font-size:11px; color:#888; margin-top:5px;">כשזה מסומן, רבים, זמנים ושאר ההטיות נשמרים כמילה אחת: <span dir="ltr">go, goes, went, gone</span> יישמרו כ-go. כשזה לא מסומן, כל צורה נשמרת כמילה נפרדת.</p>
                 <p style="font-size:11px; color:#888; margin-top:5px;">מילים "חדשות" נכנסות לתרגול בהדרגה. מהרגע שמילה חדשה הופיעה, היא חוזרת בתדירות גבוהה מאוד עד מספר החזרות הזה. אחר כך התדירות שלה במאגר היומי נקבעת לפי אחוז ההצלחה: ככל שהאחוז נמוך יותר, היא מופיעה יותר.</p>
             </div>
 
@@ -386,7 +390,7 @@
     <div class="nav-bar">
         <div class="nav-item active" id="nav-practice" onclick="showTab('practice', this)">🎓 תרגול</div>
         <div class="nav-item" id="nav-dictionary" onclick="showTab('dictionary', this)">📚 מילון</div>
-        <div class="nav-item" id="nav-movie" onclick="showTab('movie', this)">🎬 סרט</div>
+        <div class="nav-item" id="nav-movie" onclick="showTab('movie', this)">📄 טקסטים</div>
         <div class="nav-item" id="nav-settings" onclick="showTab('settings', this)">⚙️ הגדרות</div>
     </div>
 
@@ -445,7 +449,44 @@
         </div>
     </div>
 
+    <div id="mergeKnownModal" class="modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="mergeKnownTitle">
+            <div class="modal-fixed-top">
+                <h3 id="mergeKnownTitle" style="margin:0;">מיזוג הטיות למילת בסיס</h3>
+                <p id="mergeKnownText" style="font-size:12px; color:#888; margin:8px 0 0 0;"></p>
+            </div>
+            <div class="modal-scroll-area" id="mergeKnownList"></div>
+            <div style="padding:15px 20px; border-top:1px solid var(--border);">
+                <button id="mergeKnownApply" onclick="applyMergeKnown()"></button>
+                <button onclick="closeModal('mergeKnownModal')" style="background:var(--border); color:var(--text); margin-top:8px;">ביטול</button>
+            </div>
+        </div>
+    </div>
+
     <div id="catModal" class="modal"><div class="modal-content" style="padding:25px; display:block;"><h3>שיוך לקטגוריה</h3><div id="catModalList"></div><button onclick="closeCatModal()" style="background:var(--border); color:var(--text); margin-top:15px;">סגור</button></div></div>
+    <div id="bulkCatModal" class="modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="bulkCatTitle" style="padding:25px; display:block; overflow-y:auto;">
+            <h3 id="bulkCatTitle" style="margin-top:0;"></h3>
+            <div style="display:flex; gap:5px;">
+                <input type="text" id="bulkNewCatInput" placeholder="קטגוריה חדשה..." style="margin:0;" onkeypress="if(event.key === 'Enter') bulkAddToNewCategory()">
+                <button onclick="bulkAddToNewCategory()" style="width:auto; padding:0 15px; margin:0; white-space:nowrap;">צור וצרף</button>
+            </div>
+            <div id="bulkCatList" style="margin-top:15px; max-height:45vh; overflow-y:auto;"></div>
+            <button onclick="closeModal('bulkCatModal')" style="background:var(--border); color:var(--text); margin-top:15px;">ביטול</button>
+        </div>
+    </div>
+    <div id="catDeleteModal" class="modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="catDeleteTitle" style="padding:25px; text-align:center; display:block; overflow-y:auto;">
+            <h3 id="catDeleteTitle" style="color:var(--error); margin-top:0;"></h3>
+            <p id="catDeleteText" style="font-size:14px; line-height:1.7; white-space:pre-line;"></p>
+            <p id="catDeleteBlocked" style="font-size:13px; line-height:1.6; color:var(--error);"></p>
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;">
+                <button id="btnCatOnly" onclick="confirmDeleteCat(false)"></button>
+                <button id="btnCatAndWords" onclick="confirmDeleteCat(true)" style="background:var(--error);"></button>
+                <button onclick="closeModal('catDeleteModal')" style="background:var(--border); color:var(--text);">ביטול</button>
+            </div>
+        </div>
+    </div>
     <div id="deleteModal" class="modal"><div class="modal-content" style="padding:25px; text-align:center; display:block;"><h3 style="color:var(--error);">מחיקה</h3><p id="deleteModalText"></p><div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;"><button id="btnRemoveFromCat" style="background:var(--warning); color:#333;">הסר מהקטגוריה</button><button id="btnMoveToKnown" style="background:var(--secondary); color:#202124;">✅ העבר למילים שאני מכיר</button><button id="btnDeleteGlobal" style="background:var(--error);">מחק מהמילון</button><button onclick="closeDeleteModal()" style="background:var(--border); color:var(--text);">ביטול</button></div></div></div>
 
     <div id="logoutModal" class="modal" style="z-index:10002;">
@@ -459,10 +500,10 @@
     <div id="importModal" class="modal">
         <div class="modal-content" style="text-align:center; padding:25px; display:block;">
             <h3 style="margin-top:0;">בחירת סוג ייבוא</h3>
-            <p>נמצא קובץ גיבוי. כיצד תרצה לטעון אותו?</p>
+            <p id="importText"></p>
             <div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;">
                 <button onclick="executeImport('merge')" style="background:var(--primary);">➕ מיזוג (הוספה לקיים)</button>
-                <button onclick="executeImport('replace')" style="background:var(--error);">⚠️ החלפה (מחיקת הקיים)</button>
+                <button id="importReplace" onclick="executeImport('replace')" style="background:var(--error);">⚠️ החלפה (מחיקת הקיים)</button>
                 <button onclick="closeImportModal()" style="background:var(--border); color:var(--text);">ביטול</button>
             </div>
         </div>
@@ -486,7 +527,7 @@
 
         const DB_KEY = 'EnglishApp_V8_Pro';
         const GUEST_KEY = 'EnglishApp_Guest';
-        const DB_DEFAULTS = { theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, recPercent: 85, recMinAsked: 8 };
+        const DB_DEFAULTS = { theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, baseWordsOnly: true, recPercent: 85, recMinAsked: 8 };
         const MIN_WORDS = 20; // The main dictionary cannot be taken below this
 
         // What a new user starts with: MIN_WORDS words in two categories
@@ -505,7 +546,7 @@
         // Comparing against it tells "deleted here" apart from "added elsewhere".
         // It is stored in the same localStorage entry as the data, so the two always match.
         let syncBase = null;
-        let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, recPercent: 85, recMinAsked: 8, history: [] };
+        let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, baseWordsOnly: true, recPercent: 85, recMinAsked: 8, history: [] };
         let storageAvailable = true;
 
         try {
@@ -519,6 +560,7 @@
                 if (!db.history) db.history = [];
                 if (!db.known) db.known = [];
                 if (db.movieWordLimit === undefined) db.movieWordLimit = 50;
+                if (db.baseWordsOnly === undefined) db.baseWordsOnly = true;
             }
         } catch(e) {
             storageAvailable = false;
@@ -826,6 +868,8 @@
             if (active && isOpen('editModal')) { updateEditStats(active); refreshEditView(); }
             if (active && isOpen('catModal')) openCatModal(activeWordId);
             if (isOpen('historyModal')) renderHistory();
+            if (isOpen('bulkCatModal')) { if (selSet.size) renderBulkCatModal(); else closeModal('bulkCatModal'); }
+            if (isOpen('catDeleteModal')) { if (categoryToDelete()) renderCatDeleteModal(); else closeModal('catDeleteModal'); }
 
             applyTheme();
             renderSettings();
@@ -1081,6 +1125,7 @@
             document.getElementById('showSpeakerToggle').checked = db.showSpeaker !== false;
             document.getElementById('newWordLimitInput').value = db.newWordLimit || 3;
             document.getElementById('movieLimitInput').value = db.movieWordLimit || 50;
+            document.getElementById('baseWordsToggle').checked = db.baseWordsOnly !== false;
             document.getElementById('recPercentInput').value = recPercent();
             document.getElementById('recMinAskedInput').value = recMinAsked();
         }
@@ -1213,12 +1258,13 @@
         function toggleTheme() { db.theme = db.theme === 'light' ? 'dark' : 'light'; applyTheme(); save(); }
         function applyTheme() { document.documentElement.setAttribute('data-theme', db.theme || 'light'); }
 
-        function speakText(text) {
+        function speakText(text, onDone) {
             if (!text) return;
             if ('speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
                 let utterance = new SpeechSynthesisUtterance(text);
                 utterance.lang = 'en-US';
+                if (onDone) utterance.onend = utterance.onerror = onDone;
                 window.speechSynthesis.speak(utterance);
             }
         }
@@ -1245,6 +1291,7 @@
             db.newWordLimit = (isNaN(limit) || limit < 1) ? 1 : limit;
             let mlimit = parseInt(document.getElementById('movieLimitInput').value);
             db.movieWordLimit = (isNaN(mlimit) || mlimit < 1) ? 50 : Math.min(mlimit, 2000);
+            db.baseWordsOnly = document.getElementById('baseWordsToggle').checked;
             const pct = parseInt(document.getElementById('recPercentInput').value);
             db.recPercent = isNaN(pct) ? DB_DEFAULTS.recPercent : Math.min(100, Math.max(1, pct));
             const asked = parseInt(document.getElementById('recMinAskedInput').value);
@@ -1252,12 +1299,13 @@
             save();
             renderSettings();
             renderLearnStatus();
+            if (movieParsed) loadLemmas().then(renderMoviePreview); // A text is waiting in its tab
             if (document.getElementById('tab-dictionary').classList.contains('active')) renderFullList();
             if (document.getElementById('tab-practice').classList.contains('active')) setupQuiz();
         }
 
         // Updated official Google Translate dictionary fetch
-        async function fetchGoogle(word) {
+        async function fetchGoogle(word, quiet) {
             try {
                 const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=he&dt=t&dt=bd&dt=at&dj=1&q=${encodeURIComponent(word.trim())}`;
                 const res = await fetch(url).then(r => r.json());
@@ -1294,7 +1342,7 @@
 
                 return results;
             } catch (e) {
-                alert("שגיאת רשת");
+                if (!quiet) alert("שגיאת רשת");
                 return [];
             }
         }
@@ -1302,45 +1350,116 @@
         async function translateNewWord() {
             const word = document.getElementById('wordInput').value.trim().toLowerCase();
             if (!word) return;
+            const searchId = ++addSearchId;
+            closeAddArea();
             const existing = db.words.find(w => w.en.toLowerCase() === word);
             if (existing) { if (confirm("המילה כבר קיימת. לערוך אותה?")) openEdit(existing.id); return; }
             const knownExisting = (db.known || []).find(k => (k.en || '').toLowerCase() === word);
             if (knownExisting) { if (confirm("המילה נמצאת ברשימת המילים שאני מכיר. להחזיר אותה למילון?")) returnToDictionary(knownExisting.id); return; }
-            const res = await fetchGoogle(word);
-            document.getElementById('addArea').style.display = 'block';
-            document.getElementById('addOptionsList').innerHTML = res.map(t => `<span class="chip selected" onclick="this.classList.toggle('selected'); updateToggleLink();" data-val="${t}">${t}</span>`).join('');
-            updateToggleLink();
-            const spkBtn = document.getElementById('addSpeakerBtn');
-            spkBtn.style.display = db.showSpeaker ? 'inline-block' : 'none';
+            const area = document.getElementById('addArea');
+            const [he] = await Promise.all([fetchGoogle(word), loadLemmas()]);
+            const base = baseWord(word);
+            // A base word that is already saved needs no translations, only a way to open it
+            const baseHe = base !== word && !savedWord(base) ? await fetchGoogle(base, true) : [];
+            if (searchId !== addSearchId) return;
+            area.innerHTML = '';
+            area.appendChild(addOption(word, he, base === word ? '' : 'המילה שכתבת'));
+            if (base !== word) area.appendChild(addOption(base, baseHe, 'מילת הבסיס'));
+            area.style.display = 'block';
             if (db.autoSpeak) speakText(word);
         }
 
-        function toggleAllAdd() {
-            const chips = document.querySelectorAll('#addOptionsList .chip');
-            const anyUn = Array.from(chips).some(c => !c.classList.contains('selected'));
-            chips.forEach(c => anyUn ? c.classList.add('selected') : c.classList.remove('selected'));
-            updateToggleLink();
+        let addSearchId = 0;
+
+        // Where an English word is already saved: { word, known }, or null
+        function savedWord(en) {
+            const word = db.words.find(w => normalizeEn(w.en) === en);
+            if (word) return { word: word, known: false };
+            const known = (db.known || []).find(k => normalizeEn(k.en) === en);
+            return known ? { word: known, known: true } : null;
         }
 
-        function updateToggleLink() {
-            const chips = document.querySelectorAll('#addOptionsList .chip');
-            const anyUn = Array.from(chips).some(c => !c.classList.contains('selected'));
-            document.getElementById('toggleAllBtn').innerText = anyUn ? "בחר הכל" : "בטל בחירה להכל";
+        // One word in the quick add card, with its translations and its own save button
+        function addOption(en, he, label) {
+            const box = document.createElement('div');
+            box.className = 'add-option';
+            box.dataset.en = en;
+            box.innerHTML =
+                '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+                '<span><strong class="add-en" dir="ltr"></strong> <small class="add-label" style="color:#888;"></small></span>' +
+                '<span class="icon-btn add-speak">🔊 שמע</span></div>' +
+                '<div class="add-body"></div>';
+            box.querySelector('.add-en').textContent = en;
+            box.querySelector('.add-label').textContent = label;
+            const speaker = box.querySelector('.add-speak');
+            speaker.style.display = db.showSpeaker ? 'inline-block' : 'none';
+            speaker.onclick = () => speakText(en);
+            const body = box.querySelector('.add-body');
+
+            const saved = savedWord(en);
+            if (saved) {
+                body.innerHTML = '<p style="font-size:13px; margin:8px 0;"></p><button class="secondary-btn"></button>';
+                body.querySelector('p').textContent = saved.known ? 'המילה נמצאת ברשימת המילים שאני מכיר.' : 'המילה כבר במילון: ' + saved.word.he.join(', ');
+                const btn = body.querySelector('button');
+                btn.textContent = saved.known ? 'החזר למילון' : 'ערוך';
+                btn.onclick = () => {
+                    closeAddArea();
+                    if (saved.known) returnToDictionary(saved.word.id); else openEdit(saved.word.id);
+                };
+                return box;
+            }
+
+            body.innerHTML =
+                '<span class="toggle-link add-toggle" style="color:var(--primary); cursor:pointer; font-size:12px;"></span>' +
+                '<div class="he-chips" style="margin:10px 0;"></div>' +
+                '<input type="text" class="add-manual" placeholder="תרגום ידני...">' +
+                '<button class="secondary-btn add-save">שמור למילון ✅</button>';
+            const chips = body.querySelector('.he-chips');
+            const toggle = body.querySelector('.add-toggle');
+            const anyUnselected = () => Array.from(chips.children).some(c => !c.classList.contains('selected'));
+            const updateToggle = () => { toggle.innerText = anyUnselected() ? 'בחר הכל' : 'בטל בחירה להכל'; };
+            he.forEach(t => {
+                const chip = document.createElement('span');
+                chip.className = 'chip selected';
+                chip.textContent = t;
+                chip.onclick = () => { chip.classList.toggle('selected'); updateToggle(); };
+                chips.appendChild(chip);
+            });
+            toggle.style.display = he.length ? '' : 'none';
+            toggle.onclick = () => {
+                const select = anyUnselected();
+                Array.from(chips.children).forEach(c => c.classList.toggle('selected', select));
+                updateToggle();
+            };
+            updateToggle();
+            body.querySelector('.add-manual').onkeypress = (e) => { if (e.key === 'Enter') saveAddOption(box); };
+            body.querySelector('.add-save').onclick = () => saveAddOption(box);
+            return box;
         }
 
-        function confirmAdd() {
-            const en = document.getElementById('wordInput').value.trim().toLowerCase();
-            const manual = document.getElementById('manualAddInput').value.trim();
-            let selected = Array.from(document.querySelectorAll('#addOptionsList .chip.selected')).map(c => c.textContent);
-            if (manual) selected.push(manual);
+        function saveAddOption(box) {
+            const en = box.dataset.en;
+            const selected = Array.from(box.querySelectorAll('.chip.selected')).map(c => c.textContent);
+            const manual = box.querySelector('.add-manual').value.trim();
+            if (manual && !selected.includes(manual)) selected.push(manual);
             if (!selected.length) return;
-            db.words.push({ id: Date.now(), en, he: selected, success: 0, fail: 0 });
-            save();
-            document.getElementById('addArea').style.display = 'none';
-            document.getElementById('wordInput').value = '';
-            document.getElementById('manualAddInput').value = '';
-            document.getElementById('wordInput').focus();
-            renderFullList();
+            // A sync may have brought the word from another device since the search
+            if (!savedWord(en)) {
+                db.words.push({ id: newWordId(), en, he: selected, success: 0, fail: 0 });
+                save();
+                renderFullList();
+            }
+            const input = document.getElementById('wordInput');
+            input.value = '';
+            // The other option, if there is one, stays open so that it can be saved too
+            box.querySelector('.add-body').innerHTML = '<p class="add-done" style="font-size:13px; margin:8px 0; color:var(--secondary);">נשמר במילון ✅</p>';
+            if (!document.querySelector('#addArea .add-save')) { closeAddArea(); input.focus(); }
+        }
+
+        function closeAddArea() {
+            const area = document.getElementById('addArea');
+            area.style.display = 'none';
+            area.innerHTML = '';
         }
 
         function changeSort(val) { db.sortOrder = val; save(); renderFullList(); }
@@ -1611,7 +1730,10 @@
             renderEditLevel(w);
         }
 
+        let quizRound = 0; // Grows with every question, so a late timer never skips a newer one
+
         function setupQuiz() {
+            quizRound++;
             isProcessing = false;
             currentQuestionAttempted = false;
             renderLearnStatus(); // Also catches a change of day while the app stays open
@@ -1715,8 +1837,18 @@
                 isProcessing = true;
                 document.getElementById('scoreCounter').innerText = `רצף נכון: ${score}`;
                 btn.style.background = 'var(--secondary)'; btn.style.borderColor = 'var(--secondary)'; btn.style.color = 'white';
-                if (db.autoSpeak) speakText("Correct");
-                if (db.autoAdvance) setTimeout(setupQuiz, 1000);
+                const round = quizRound;
+                const answeredAt = Date.now();
+                const advance = () => { if (db.autoAdvance && round === quizRound) setupQuiz(); };
+                if (db.autoSpeak && !isEn && 'speechSynthesis' in window) {
+                    // The question was in Hebrew, so the English word is heard only now. The next
+                    // question waits for it to end; some browsers never report the end, hence the limit.
+                    speakText(correct, () => setTimeout(advance, Math.max(300, 1000 - (Date.now() - answeredAt))));
+                    setTimeout(advance, 5000);
+                } else {
+                    if (db.autoSpeak) speakText("Correct");
+                    setTimeout(advance, 1000);
+                }
             } else {
                 btn.disabled = true; btn.style.background = 'var(--error)'; btn.style.color = 'white';
                 document.getElementById('scoreCounter').innerText = `רצף נכון: ${score}`;
@@ -1747,7 +1879,63 @@
                 div.innerHTML += `<span class="chip ${currentFilter === i ? 'selected' : ''}" onclick="filterBy(${i})">${c.name} <small onclick="deleteCat(${i}); event.stopPropagation()" style="font-weight:bold; margin-right:5px; color:var(--error);">✖</small></span>`;
             });
         }
-        function deleteCat(i) { if (confirm("למחוק את הקטגוריה?")) { db.categories.splice(i, 1); currentFilter='all'; if (currentQuizSource == i) currentQuizSource = 'all'; save(); renderCategories(); } }
+        function wordsText(n) { return n === 1 ? 'מילה אחת' : n + ' מילים'; }
+
+        // The dialog keeps the name, because a sync can move the category to another index while it is open
+        let catToDelete = null;
+        function categoryToDelete() { return db.categories.find(c => c.name === catToDelete); }
+        function categoryWordIds(c) { const inCat = new Set(c.wordIds); return db.words.filter(w => inCat.has(w.id)).map(w => w.id); }
+
+        function deleteCat(i) {
+            catToDelete = db.categories[i].name;
+            renderCatDeleteModal();
+            openModalEl('catDeleteModal');
+        }
+
+        function renderCatDeleteModal() {
+            const cat = categoryToDelete();
+            const ids = categoryWordIds(cat), count = ids.length;
+            const others = new Set([].concat(...db.categories.filter(c => c !== cat).map(c => c.wordIds)));
+            const shared = ids.filter(id => others.has(id)).length;
+            const left = db.words.length - count;
+            const blocked = count > 0 && left < MIN_WORDS;
+
+            document.getElementById('catDeleteTitle').textContent = 'מחיקת הקטגוריה "' + cat.name + '"';
+            document.getElementById('catDeleteText').textContent = !count ? 'אין מילים בקטגוריה הזו.'
+                : 'בקטגוריה יש ' + wordsText(count) + '. למחוק גם ' + (count === 1 ? 'אותה' : 'אותן') + ' מהמילון הראשי?'
+                + (shared && !blocked ? '\n' + (shared === 1 ? 'מילה אחת נמצאת' : shared + ' מהן נמצאות') + ' גם בקטגוריות אחרות, ומחיקה מהמילון תסיר אותן גם משם.' : '');
+            const note = document.getElementById('catDeleteBlocked');
+            note.style.display = blocked ? 'block' : 'none';
+            note.textContent = blocked ? 'אי אפשר למחוק את המילים: במילון הראשי צריכות להישאר לפחות ' + MIN_WORDS + ' מילים, ואחרי המחיקה '
+                + (left === 0 ? 'לא תישאר בו אף מילה.' : left === 1 ? 'תישאר בו מילה אחת בלבד.' : 'יישארו בו ' + left + ' בלבד.') + ' אפשר למחוק רק את הקטגוריה.' : '';
+            document.getElementById('btnCatOnly').textContent = count ? 'מחק רק את הקטגוריה, והשאר את המילים' : 'מחק את הקטגוריה';
+            const both = document.getElementById('btnCatAndWords');
+            both.style.display = count ? 'block' : 'none';
+            both.disabled = blocked;
+            both.textContent = 'מחק את הקטגוריה ו' + (count === 1 ? 'את המילה' : 'את ' + count + ' המילים') + ' מהמילון';
+        }
+
+        function confirmDeleteCat(withWords) {
+            const cat = categoryToDelete();
+            if (!cat) { closeModal('catDeleteModal'); return; }
+            if (withWords) {
+                const ids = categoryWordIds(cat);
+                if (!canRemoveWords(ids.length)) return;
+                ids.forEach(id => { deleteWordCore(id); selSet.delete(id); });
+            }
+            const i = db.categories.indexOf(cat);
+            db.categories.splice(i, 1);
+            // The categories after the deleted one moved one place back
+            const shift = (cur, none) => (cur === null || cur === 'all' || Number(cur) === i) ? none : Number(cur) > i ? Number(cur) - 1 : cur;
+            currentFilter = 'all';
+            currentQuizSource = shift(currentQuizSource, 'all');
+            movieLastCatIndex = shift(movieLastCatIndex, null);
+            save();
+            closeModal('catDeleteModal');
+            renderCategories();
+            renderFullList();
+            updateQuizSources();
+        }
         function filterBy(idx) { currentFilter = idx; renderCategories(); renderFullList(); }
 
         async function openEdit(id) {
@@ -1887,6 +2075,7 @@
                 btn1.style.color = '#fff';
                 btn2.innerText = 'מחק מהרשימה';
             }
+            document.getElementById('bulkCatBtn').style.display = dictView === 'dict' ? 'block' : 'none';
             document.getElementById('bulkCount').innerText = 'נבחרו ' + selSet.size;
             const dbBtn = document.getElementById('dictSelectBtn');
             const knBtn = document.getElementById('knownSelectBtn');
@@ -1920,6 +2109,55 @@
             else all.forEach(id => selSet.add(id));
             updateBulkBar();
             if (dictView === 'dict') { renderFullList(); } else { renderKnownList(); }
+        }
+
+        function openBulkCatModal() {
+            if (!selSet.size) { alert('לא נבחרו מילים.'); return; }
+            document.getElementById('bulkNewCatInput').value = '';
+            renderBulkCatModal();
+            openModalEl('bulkCatModal');
+        }
+
+        function renderBulkCatModal() {
+            const total = selSet.size;
+            document.getElementById('bulkCatTitle').textContent = 'צירוף ' + wordsText(total) + ' לקטגוריה';
+            const list = document.getElementById('bulkCatList');
+            list.innerHTML = '';
+            db.categories.forEach(c => {
+                const has = new Set(c.wordIds.filter(id => selSet.has(id))).size;
+                const btn = document.createElement('button');
+                btn.style.cssText = 'margin:0 0 5px 0; background:var(--bg); color:var(--text); border:1px solid var(--border); padding:10px;';
+                btn.textContent = c.name + (has === total ? ' ✓' : has ? ' (' + has + ' מתוך ' + total + ' כבר בפנים)' : '');
+                btn.disabled = has === total;
+                btn.onclick = () => bulkAddToCategory(c.name);
+                list.appendChild(btn);
+            });
+        }
+
+        function bulkAddToNewCategory() {
+            const input = document.getElementById('bulkNewCatInput');
+            const name = input.value.trim();
+            if (!name) { input.focus(); return; }
+            bulkAddToCategory(name);
+        }
+
+        // Adds the selected words to the category with this name, and creates it if there is none
+        function bulkAddToCategory(name) {
+            let cat = db.categories.find(c => c.name === name);
+            const isNew = !cat;
+            if (isNew) { cat = { name, wordIds: [] }; db.categories.push(cat); }
+            const inCat = new Set(cat.wordIds);
+            const added = [...selSet].filter(id => !inCat.has(id));
+            cat.wordIds = cat.wordIds.concat(added);
+            save();
+            closeModal('bulkCatModal');
+            exitSelectMode(true);
+            renderCategories();
+            renderFullList();
+            updateQuizSources();
+            alert(!added.length ? 'כל המילים שבחרת כבר נמצאות בקטגוריה "' + name + '".'
+                : (isNew ? 'הקטגוריה "' + name + '" נוצרה, ו' : '') + (added.length === 1 ? 'מילה אחת צורפה' : (isNew ? '-' : '') + added.length + ' מילים צורפו')
+                + (isNew ? ' אליה.' : ' לקטגוריה "' + name + '".'));
         }
 
         function bulkApply(kind) {
@@ -1967,6 +2205,7 @@
             if (!db.known) db.known = [];
             document.getElementById('knownCount').innerText = `(${db.known.length})`;
             if (selMode && dictView === 'known') updateBulkBar();
+            document.getElementById('mergeKnownBtn').style.display = selMode || !db.known.length ? 'none' : '';
             listDiv.innerHTML = '';
             if (!db.known.length) {
                 listDiv.innerHTML = '<div style="font-size:12px; color:#888; text-align:center; padding:10px;">הרשימה ריקה</div>';
@@ -2042,6 +2281,116 @@
                 fragment.appendChild(div);
             });
             listDiv.appendChild(fragment);
+        }
+
+        // Known words that share a base word and would change by merging: [{ base, words, blocked }].
+        // blocked: the base word is in the dictionary. A word belongs to one list only, so these stay as they are.
+        function knownMergeGroups() {
+            const groups = new Map();
+            (db.known || []).forEach(k => {
+                const base = baseWord(normalizeEn(k.en));
+                if (!base) return;
+                if (!groups.has(base)) groups.set(base, []);
+                groups.get(base).push(k);
+            });
+            const dict = new Set(db.words.map(w => normalizeEn(w.en)));
+            return [...groups].filter(([base, words]) => words.length > 1 || normalizeEn(words[0].en) !== base)
+                .map(([base, words]) => ({ base: base, words: words, blocked: dict.has(base) }))
+                .sort((a, b) => a.base.localeCompare(b.base));
+        }
+
+        // Shows what would change. Nothing is changed before the user confirms.
+        async function openMergeKnown() {
+            const btn = document.getElementById('mergeKnownBtn');
+            btn.disabled = true;
+            const loaded = await loadLemmas();
+            btn.disabled = false;
+            if (!loaded) { alert('רשימת ההטיות לא נטענה. בדוק את החיבור לאינטרנט ונסה שוב.'); return; }
+            const all = knownMergeGroups();
+            const groups = all.filter(g => !g.blocked), blocked = all.filter(g => g.blocked);
+            if (!all.length) { alert('אין מה למזג: כל המילים ברשימה כבר מילות בסיס, בלי כפילויות.'); return; }
+            document.getElementById('mergeKnownText').textContent = groups.length
+                ? 'אלה השינויים ברשימת המילים שאני מכיר. התרגומים של כל הצורות יישמרו. אפשר לבטל סימון של מילים שלא רוצים למזג. אי אפשר לבטל את המיזוג אחר כך.'
+                : 'אין מילים שאפשר למזג.';
+            const list = document.getElementById('mergeKnownList');
+            list.innerHTML = '';
+            groups.forEach(g => {
+                const row = document.createElement('label');
+                row.className = 'word-item';
+                row.style.cursor = 'pointer';
+                row.innerHTML = '<span dir="ltr" style="flex:1; text-align:left;"><span style="color:#888;"></span> → <strong></strong></span><input type="checkbox" checked style="width:20px; height:20px; margin:0 12px 0 0;">';
+                row.querySelector('span span').textContent = g.words.map(w => w.en).join(', ');
+                row.querySelector('strong').textContent = g.base;
+                const box = row.querySelector('input');
+                box.dataset.base = g.base;
+                box.onchange = updateMergeKnownButton;
+                list.appendChild(row);
+            });
+            if (blocked.length) {
+                const note = document.createElement('p');
+                note.id = 'mergeKnownBlocked';
+                note.style.cssText = 'font-size:12px; color:#888; line-height:1.7;';
+                note.textContent = 'לא ישתנו, כי מילת הבסיס שלהן נמצאת במילון לתרגול: ';
+                const words = document.createElement('bdi');
+                words.textContent = blocked.map(g => g.words.map(w => w.en).join(', ') + ' (' + g.base + ')').join(', ');
+                note.appendChild(words);
+                list.appendChild(note);
+            }
+            updateMergeKnownButton();
+            openModalEl('mergeKnownModal');
+        }
+
+        function mergeKnownPicked() {
+            return Array.from(document.querySelectorAll('#mergeKnownList input:checked')).map(b => b.dataset.base);
+        }
+
+        function updateMergeKnownButton() {
+            const btn = document.getElementById('mergeKnownApply');
+            const count = mergeKnownPicked().length;
+            btn.textContent = count === 1 ? 'מזג למילת בסיס אחת' : 'מזג ל-' + count + ' מילות בסיס';
+            btn.disabled = !count;
+            btn.style.display = document.querySelector('#mergeKnownList input') ? '' : 'none';
+        }
+
+        async function applyMergeKnown() {
+            const picked = new Set(mergeKnownPicked());
+            if (!picked.size) return;
+            const btn = document.getElementById('mergeKnownApply');
+            btn.disabled = true;
+            btn.textContent = 'ממזג...';
+            // The translations of "went" do not fit "go", so a base word that is new to the list gets its own first.
+            // Without a connection the merge still works, with the translations of the forms only.
+            const isNew = g => !g.words.some(w => normalizeEn(w.en) === g.base) && g.words.some(w => (w.he || []).length);
+            const fresh = knownMergeGroups().filter(g => picked.has(g.base) && !g.blocked && isNew(g)).map(g => g.base);
+            const translations = new Map();
+            for (let i = 0; i < fresh.length; i += 25) {
+                const chunk = fresh.slice(i, i + 25);
+                const got = await fetchBatchTranslations(chunk);
+                if (!got.some(Boolean)) break;
+                chunk.forEach((en, k) => { if (got[k] && got[k] !== en) translations.set(en, got[k]); });
+            }
+            // Closed while waiting: the user changed their mind
+            if (document.getElementById('mergeKnownModal').style.display !== 'flex') return;
+            // A sync may have changed the lists meanwhile, so work on them as they are now
+            const groups = knownMergeGroups().filter(g => picked.has(g.base) && !g.blocked);
+            const replaced = new Map(), removed = new Set();
+            groups.forEach(g => {
+                const main = g.words.find(w => normalizeEn(w.en) === g.base) || g.words[0];
+                const rest = g.words.filter(w => w !== main);
+                const out = { ...main, en: g.base };
+                const first = translations.has(g.base) ? [translations.get(g.base)] : [];
+                out.he = [...new Set(first.concat(main.he || [], ...rest.map(w => w.he || [])))];
+                rest.forEach(w => {
+                    out.success = (out.success || 0) + (w.success || 0);
+                    out.fail = (out.fail || 0) + (w.fail || 0);
+                    removed.add(w);
+                });
+                replaced.set(main, out);
+            });
+            db.known = db.known.filter(w => !removed.has(w)).map(w => replaced.get(w) || w);
+            save();
+            closeModal('mergeKnownModal');
+            renderKnownList();
         }
 
         function addKnownWord() {
@@ -2145,23 +2494,21 @@
         
         function importDictionary(e) {
             const reader = new FileReader();
-            reader.onload = (ev) => { try { tempImportData = JSON.parse(ev.target.result); if (!tempImportData || !Array.isArray(tempImportData.words)) throw new Error(); delete tempImportData._sync; openModalEl('importModal'); } catch(err) { alert("קובץ לא תקין"); } };
+            reader.onload = (ev) => { try { tempImportData = JSON.parse(ev.target.result); if (!tempImportData || !Array.isArray(tempImportData.words)) throw new Error(); delete tempImportData._sync; openImportModal(); } catch(err) { alert("קובץ לא תקין"); } };
             if (e.target.files.length > 0) reader.readAsText(e.target.files[0]);
             e.target.value = '';
         }
 
-        // How many words a backup lacks to replace the dictionary without taking it below the minimum
-        function missingWords(data) { return Math.max(0, Math.min(MIN_WORDS, db.words.length) - wordsByKey(data.words).size); }
+        // A backup with fewer than MIN_WORDS different words can only be merged
+        function canReplaceWith(data) { return wordsByKey(data.words).size >= MIN_WORDS; }
 
-        // Fill a short backup with sample words, using ones it lists as known only if there is no other choice
-        function addMissingSamples(data, count) {
-            const has = wordsByKey(data.words), known = wordsByKey(data.known);
-            const ids = new Set(data.words.map(w => w.id));
-            const extra = sampleWords().filter(w => !has.has(w.en)).sort((a, b) => known.has(a.en) - known.has(b.en)).slice(0, count);
-            extra.forEach(w => { while (ids.has(w.id)) w.id++; ids.add(w.id); });
-            const added = new Set(extra.map(w => w.en));
-            data.words = data.words.concat(extra);
-            data.known = (data.known || []).filter(k => !added.has(normalizeEn(k.en)));
+        function openImportModal() {
+            const count = wordsByKey(tempImportData.words).size, canReplace = canReplaceWith(tempImportData);
+            document.getElementById('importText').textContent = canReplace
+                ? 'נמצא קובץ גיבוי. כיצד תרצה לטעון אותו?'
+                : (count === 1 ? 'בקובץ יש מילה אחת בלבד' : 'בקובץ יש ' + count + ' מילים בלבד') + ', ולכן אפשר רק למזג אותו עם המילון הקיים. החלפה אפשרית מקובץ שיש בו לפחות ' + MIN_WORDS + ' מילים.';
+            document.getElementById('importReplace').style.display = canReplace ? '' : 'none';
+            openModalEl('importModal');
         }
 
         async function executeImport(type) {
@@ -2169,10 +2516,9 @@
             if (!data) return;
             data.words.forEach(w => { delete w.sample; }); // Words the user imports are theirs
             if (type === 'replace') {
-                const missing = missingWords(data);
-                if (!confirm("מחיקת הקיים והחלפה?" + (missing ? " בגיבוי יש פחות מ-" + MIN_WORDS + " מילים, ולכן יתווספו אליו " + missing + " מילים לדוגמה." : ""))) return;
+                if (!canReplaceWith(data)) return;
+                if (!confirm("מחיקת הקיים והחלפה?")) return;
                 if (!await readyToReplace()) return;
-                addMissingSamples(data, missingWords(data));
                 db = { ...DB_DEFAULTS, ...data, words: data.words, categories: data.categories || [], known: data.known || [], history: data.history || [] };
                 await saveAndReload();
             } else if (type === 'merge') {
@@ -2210,7 +2556,7 @@
         }
         function setQuizMode(m) { quizMode = m; document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.id === 'm-'+m)); setupQuiz(); }
 
-        // ============ מילון מתוך סרט (movie dictionary from subtitles) ============
+        // ============ מילון מתוך טקסט (dictionary from a file or pasted text; "movie" in the names is from when it read only subtitles) ============
         let movieParsed = null;
         let movieCancel = false;
         let moviePhase = 0;
@@ -2219,31 +2565,282 @@
 
         const STOPWORDS = new Set(("a about above after again against all am an and any are aren't as at be because been before being below between both but by can can't cannot could couldn't did didn't do does doesn't doing don't down during each few for from further had hadn't has hasn't have haven't having he he'd he'll he's her here here's hers herself him himself his how how's i i'd i'll i'm i've if in into is isn't it it's its itself let's me more most mustn't my myself no nor not of off on once only or other ought our ours ourselves out over own same shan't she she'd she'll she's should shouldn't so some such than that that's the their theirs them themselves then there there's these they they'd they'll they're they've this those through to too under until up very was wasn't we we'd we'll we're we've were weren't what what's when when's where where's which while who who's whom why why's with won't would wouldn't you you'd you'll you're you've your yours yourself yourselves gonna wanna gotta kinda sorta ain't yeah yep nope okay ok oh ah uh um hey hi hello please thanks thank sorry").split(/\s+/));
 
-        function handleSubtitleFile(e) {
+        const PDFJS_DIR = './vendor/pdfjs-6.5.438/';
+        const SUBTITLE_EXT = ['srt', 'vtt', 'ass', 'ssa', 'sub'];
+        let textLoadId = 0;
+
+        // Inflected English words (books, went, running) and their base forms. Built by tools/build_lemmas.js
+        const LEMMAS_URL = 'vendor/english-lemmas-1/lemmas.txt';
+        let lemmas = null;
+        let lemmasLoading = null;
+
+        // Resolves to whether the table is available. A failed load is tried again on the next call.
+        function loadLemmas() {
+            if (lemmas) return Promise.resolve(true);
+            if (!lemmasLoading) lemmasLoading = (async () => {
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 15000);
+                try {
+                    const res = await fetch(LEMMAS_URL, { signal: ctrl.signal });
+                    if (!res.ok) throw new Error('lemmas: ' + res.status);
+                    const map = new Map();
+                    (await res.text()).split('\n').forEach(line => {
+                        const [base, ...forms] = line.trim().split(' ');
+                        // "take 2ook": drop 2 letters from the end of the base and add "ook"
+                        forms.forEach(f => {
+                            const drop = parseInt(f);
+                            map.set(base.slice(0, base.length - drop) + f.slice(String(drop).length), base);
+                        });
+                    });
+                    lemmas = map;
+                    return true;
+                } catch (e) {
+                    console.error(e);
+                    return false;
+                } finally {
+                    clearTimeout(timer);
+                    lemmasLoading = null;
+                }
+            })();
+            return lemmasLoading;
+        }
+
+        // The base form of a word, or the word itself when it is one or is not in the table
+        function baseWord(w) {
+            if (!lemmas) return w;
+            if (/'s$/.test(w) && !STOPWORDS.has(w)) w = w.slice(0, -2);
+            return lemmas.get(w) || w;
+        }
+
+        // As baseWord, for the words of a text, where function words are skipped as they are written:
+        // "cans" must not turn into the skipped "can", nor "thanks" into "thank".
+        const FUNCTION_BASES = new Set(['be', 'do', 'have', 'other']);
+        function textBaseWord(w) {
+            const base = baseWord(w);
+            if (base === 'own' || FUNCTION_BASES.has(base)) return base;
+            return STOPWORDS.has(base) === STOPWORDS.has(w) ? base : w;
+        }
+
+        // An error whose message is meant for the user
+        function textError(message) { const e = new Error(message); e.forUser = true; return e; }
+
+        function showTextError(message) {
+            const info = document.getElementById('movieFileInfo');
+            info.innerText = message;
+            info.style.color = 'var(--error)';
+            movieParsed = null;
+            document.getElementById('movieSummaryCard').style.display = 'none';
+        }
+
+        function showTextInfo(message) {
+            const info = document.getElementById('movieFileInfo');
+            info.innerText = message;
+            info.style.color = '';
+        }
+
+        async function handleTextFile(e) {
             const file = e.target.files && e.target.files[0];
             e.target.value = '';
             if (!file) return;
             const name = file.name || '';
-            const ext = (name.split('.').pop() || '').toLowerCase();
-            const info = document.getElementById('movieFileInfo');
-            const videoExt = ['mp4', 'mkv', 'avi', 'mov', 'm4v', 'webm', 'wmv', 'flv', 'mpg', 'mpeg'];
-            if (videoExt.indexOf(ext) !== -1 || (file.type || '').indexOf('video/') === 0) {
-                info.innerHTML = '<span style="color:var(--error);">זה קובץ וידאו. הדפדפן לא יודע לחלץ ממנו כתוביות, ולכן אי אפשר לקרוא את המילים מתוכו. צריך קובץ כתוביות באנגלית של אותו סרט (srt או vtt).</span>';
-                document.getElementById('movieSummaryCard').style.display = 'none';
-                return;
+            const ext = name.indexOf('.') === -1 ? '' : name.split('.').pop().toLowerCase();
+            const loadId = ++textLoadId;
+            showTextInfo('קורא את ' + name + '...');
+            try {
+                const unsupported = unsupportedFileMessage(ext, file.type || '');
+                if (unsupported) throw textError(unsupported);
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                const onProgress = (page, pages) => { if (loadId === textLoadId) showTextInfo('קורא את ' + name + '... עמוד ' + page + ' מתוך ' + pages); };
+                const text = await readFileText(bytes, ext, onProgress, () => loadId !== textLoadId);
+                if (loadId !== textLoadId) return;
+                await finishTextParsing(name.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ').trim(), text, 'נטען: ' + name);
+            } catch (err) {
+                if (loadId !== textLoadId) return;
+                if (!err.forUser) console.error(err);
+                showTextError(err.forUser ? err.message : 'לא הצלחתי לקרוא את הקובץ. ייתכן שהוא פגום. אפשר להעתיק ממנו את הטקסט ולהדביק אותו כאן למטה.');
             }
-            info.innerText = 'קורא את ' + name + '...';
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                let text = '';
-                try { text = new TextDecoder('utf-8').decode(ev.target.result); } catch (err) { text = ''; }
-                if (!text || (text.match(/\uFFFD/g) || []).length > 20) {
-                    try { text = new TextDecoder('windows-1252').decode(ev.target.result); } catch (err) {}
+        }
+
+        function handlePastedText() {
+            const text = document.getElementById('pasteText').value;
+            textLoadId++;
+            if (!text.trim()) { showTextError('עוד לא הודבק טקסט.'); return; }
+            const body = plainOrSubtitleText(text);
+            const firstWords = (body.match(/[A-Za-z][A-Za-z'\u2019]*/g) || []).slice(0, 5).join(' ');
+            finishTextParsing(firstWords, body, 'נקרא הטקסט שהודבק.');
+        }
+
+        function unsupportedFileMessage(ext, type) {
+            if (['mp4', 'mkv', 'avi', 'mov', 'm4v', 'webm', 'wmv', 'flv', 'mpg', 'mpeg'].indexOf(ext) !== -1 || type.indexOf('video/') === 0)
+                return 'זה קובץ וידאו. הדפדפן לא יודע לחלץ ממנו כתוביות. צריך קובץ כתוביות באנגלית של אותו סרט (srt או vtt).';
+            if (type.indexOf('image/') === 0) return 'זו תמונה, ואי אפשר לקרוא ממנה מילים. אם אפשר לסמן ולהעתיק את הטקסט, הדבק אותו כאן למטה.';
+            if (['mobi', 'azw', 'azw3', 'kfx', 'prc'].indexOf(ext) !== -1) return 'ספרי קינדל לא נתמכים. צריך את הספר בפורמט EPUB או PDF.';
+            if (ext === 'doc' || ext === 'rtf' || ext === 'odt') return 'הפורמט הזה לא נתמך. פתח את המסמך ב-Word או ב-Google Docs ושמור אותו כ-docx, או הדבק את הטקסט כאן למטה.';
+            if (['eml', 'msg', 'html', 'htm', 'mht'].indexOf(ext) !== -1) return 'מיילים ודפי אינטרנט שמורים עוד לא נתמכים. העתק את הטקסט והדבק אותו כאן למטה.';
+            if (['xls', 'xlsx', 'ppt', 'pptx'].indexOf(ext) !== -1) return 'גיליונות ומצגות לא נתמכים. העתק את הטקסט והדבק אותו כאן למטה.';
+            return '';
+        }
+
+        // The content decides the type, because phones sometimes hand over files without an extension
+        async function readFileText(bytes, ext, onProgress, isStale) {
+            const head = String.fromCharCode(...bytes.subarray(0, 1024));
+            if (head.indexOf('%PDF-') !== -1) return readPdfText(bytes, onProgress, isStale);
+            if (head.indexOf('PK\x03\x04') === 0) {
+                const zip = openZip(bytes);
+                const docPath = zip.names.find(n => /^word\/document\d*\.xml$/.test(n));
+                if (docPath) return readDocxText(zip, docPath);
+                if (zip.has('META-INF/container.xml')) return readEpubText(zip);
+                throw textError('סוג הקובץ הזה לא נתמך. אפשר Word (docx), PDF, EPUB, txt או כתוביות.');
+            }
+            if (head.indexOf('\xD0\xCF\x11\xE0') === 0) throw textError('זה קובץ Office ישן או נעול בסיסמה. שמור אותו מחדש כ-docx בלי סיסמה, או הדבק את הטקסט כאן למטה.');
+            const text = decodeText(bytes);
+            if (text.indexOf('\0') !== -1) throw textError('זה לא קובץ טקסט. אפשר Word (docx), PDF, EPUB, txt או כתוביות.');
+            return SUBTITLE_EXT.indexOf(ext) !== -1 ? extractSubtitleText(text, ext) : plainOrSubtitleText(text);
+        }
+
+        function decodeText(bytes) {
+            if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
+            if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
+            const text = new TextDecoder('utf-8').decode(bytes);
+            return (text.match(/\uFFFD/g) || []).length > 20 ? new TextDecoder('windows-1252').decode(bytes) : text;
+        }
+
+        // Subtitles are often saved as txt or pasted, and need their timing lines and speaker names removed
+        function plainOrSubtitleText(text) {
+            if (/\d\d:\d\d[.,]\d+\s*-->/.test(text)) return extractSubtitleText(text, 'srt');
+            if (/^\s*\{\d+\}\{\d+\}/m.test(text)) return extractSubtitleText(text, 'sub');
+            return text;
+        }
+
+        // ----- Word and EPUB files are zip archives -----
+        function openZip(bytes) {
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            let end = bytes.length - 22;
+            while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+            if (end < 0) throw new Error('zip: no end record');
+            const entries = new Map();
+            let at = view.getUint32(end + 16, true);
+            for (let left = view.getUint16(end + 10, true); left > 0; left--) {
+                if (view.getUint32(at, true) !== 0x02014b50) throw new Error('zip: bad directory');
+                const nameLength = view.getUint16(at + 28, true);
+                entries.set(new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength)), {
+                    method: view.getUint16(at + 10, true), size: view.getUint32(at + 20, true), offset: view.getUint32(at + 42, true)
+                });
+                at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+            }
+            return {
+                names: Array.from(entries.keys()),
+                has: name => entries.has(name),
+                text: async name => {
+                    const entry = entries.get(name);
+                    if (!entry) throw new Error('zip: missing ' + name);
+                    const start = entry.offset + 30 + view.getUint16(entry.offset + 26, true) + view.getUint16(entry.offset + 28, true);
+                    const data = bytes.subarray(start, start + entry.size);
+                    if (entry.method === 0) return decodeText(data);
+                    if (entry.method !== 8) throw new Error('zip: method ' + entry.method);
+                    let inflate;
+                    try { inflate = new DecompressionStream('deflate-raw'); }
+                    catch (e) { throw textError('הדפדפן הזה ישן מדי לקריאת קובצי Word ו-EPUB. עדכן אותו, או הדבק את הטקסט כאן למטה.'); }
+                    return decodeText(new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(inflate)).arrayBuffer()));
                 }
-                finishSubtitleParsing(name, ext, text || '');
             };
-            reader.onerror = () => { info.innerHTML = '<span style="color:var(--error);">לא הצלחתי לקרוא את הקובץ.</span>'; };
-            reader.readAsArrayBuffer(file);
+        }
+
+        function parseXml(text) { return new DOMParser().parseFromString(text, 'application/xml'); }
+
+        async function readDocxText(zip, docPath) {
+            const out = [];
+            const walk = node => {
+                const tag = node.nodeName;
+                if (tag === 'w:t') { out.push(node.textContent); return; }
+                if (tag === 'mc:Fallback') return; // a second copy of a text box
+                if (tag === 'w:tab' || tag === 'w:br' || tag === 'w:cr') out.push(' ');
+                if (tag === 'w:noBreakHyphen') out.push('-');
+                for (let child = node.firstChild; child; child = child.nextSibling) walk(child);
+                if (tag === 'w:p') out.push('\n');
+            };
+            for (const path of [docPath, 'word/footnotes.xml', 'word/endnotes.xml']) {
+                if (zip.has(path)) walk(parseXml(await zip.text(path)));
+            }
+            return out.join('');
+        }
+
+        const INLINE_TAGS = new Set('a abbr b bdi bdo big cite code del dfn em font i ins kbd mark q s samp small span strong sub sup time tt u var wbr'.split(' '));
+
+        function htmlText(source) {
+            // As XML first: in HTML, a self-closing <title/> would swallow the whole page
+            let doc = new DOMParser().parseFromString(source, 'application/xhtml+xml');
+            if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(source, 'text/html');
+            const out = [];
+            const walk = node => {
+                if (node.nodeType === 3 || node.nodeType === 4) { out.push(node.nodeValue); return; }
+                if (node.nodeType !== 1) return;
+                const tag = node.localName.toLowerCase();
+                if (tag === 'head' || tag === 'script' || tag === 'style') return;
+                const block = !INLINE_TAGS.has(tag);
+                if (block) out.push('\n');
+                for (let child = node.firstChild; child; child = child.nextSibling) walk(child);
+                if (block) out.push('\n');
+            };
+            if (doc.documentElement) walk(doc.documentElement);
+            return out.join('');
+        }
+
+        async function readEpubText(zip) {
+            const byTag = (doc, tag) => Array.from(doc.getElementsByTagNameNS('*', tag));
+            const resolve = (base, href) => decodeURIComponent(new URL(href, 'http://x/' + base).pathname.slice(1));
+            const opfPath = byTag(parseXml(await zip.text('META-INF/container.xml')), 'rootfile')[0].getAttribute('full-path');
+            const opf = parseXml(await zip.text(opfPath));
+            const hrefs = new Map(byTag(opf, 'item').map(item => [item.getAttribute('id'), item.getAttribute('href')]));
+            const pages = byTag(opf, 'itemref').map(ref => hrefs.get(ref.getAttribute('idref'))).filter(Boolean)
+                .map(href => resolve(opfPath, href)).filter(path => zip.has(path));
+            if (zip.has('META-INF/encryption.xml')) {
+                // Many open books encrypt only their fonts
+                const locked = new Set(byTag(parseXml(await zip.text('META-INF/encryption.xml')), 'CipherReference').map(r => resolve('', r.getAttribute('URI'))));
+                if (pages.some(path => locked.has(path))) throw textError('הספר הזה מוגן מפני העתקה, ולכן אי אפשר לקרוא אותו כאן.');
+            }
+            const out = [];
+            for (const path of pages) out.push(htmlText(await zip.text(path)));
+            return out.join('\n');
+        }
+
+        // ----- PDF: the library is loaded only when a PDF is opened -----
+        async function readPdfText(bytes, onProgress, isStale) {
+            let pdfjs;
+            try { pdfjs = await import(PDFJS_DIR + 'pdf.min.mjs'); }
+            catch (e) {
+                console.error(e);
+                throw textError('לא הצלחתי לטעון את קורא ה-PDF. בדוק שיש חיבור לאינטרנט ושהדפדפן מעודכן, ונסה שוב.');
+            }
+            pdfjs.GlobalWorkerOptions.workerSrc = new URL(PDFJS_DIR + 'pdf.worker.min.mjs', location.href).href;
+            const task = pdfjs.getDocument({ data: bytes, verbosity: 0 });
+            try {
+                const pdf = await task.promise;
+                const out = [];
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    if (isStale()) return '';
+                    onProgress(i, pdf.numPages);
+                    const page = await pdf.getPage(i);
+                    const content = await page.getTextContent();
+                    out.push(content.items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join(''));
+                    page.cleanup();
+                }
+                const text = out.join('\n');
+                if (!/[A-Za-z\u0590-\u05ff]{2}/.test(text)) throw textError('אין טקסט ב-PDF הזה. כנראה שזה מסמך סרוק, כלומר תמונות של דפים, ואי אפשר לקרוא ממנו מילים.');
+                return joinHyphenated(text);
+            } catch (e) {
+                if (e.name === 'PasswordException') throw textError('ה-PDF הזה נעול בסיסמה. שמור עותק בלי סיסמה ונסה שוב.');
+                throw e;
+            } finally {
+                task.destroy();
+            }
+        }
+
+        // Printed pages split words at the end of a line: "exam-" + "ple"
+        function joinHyphenated(text) {
+            const whole = new Set(text.toLowerCase().match(/[a-z]+-[a-z]+/g) || []);
+            return text.replace(/([A-Za-z]+)[-\u2010\u00ad][ \t]*\n\s*([a-z]+)/g, (m, a, b) =>
+                whole.has((a + '-' + b).toLowerCase()) ? a + '-' + b : a + b);
         }
 
         function extractSubtitleText(text, ext) {
@@ -2290,7 +2887,7 @@
 
         function analyzeSubtitleWords(text) {
             const counts = new Map();
-            const tokens = (text || '').replace(/[\u2019\u2018\u0060]/g, "'").split(/[^A-Za-z']+/);
+            const tokens = (text || '').normalize('NFKD').replace(/[\u0300-\u036f\u00ad]/g, '').replace(/[\u2019\u2018\u0060]/g, "'").split(/[^A-Za-z']+/);
             tokens.forEach(tok => {
                 const w = tok.replace(/^'+|'+$/g, '');
                 if (w.length < 2 || w.length > 28) return;
@@ -2304,19 +2901,16 @@
             return counts;
         }
 
-        function finishSubtitleParsing(fileName, ext, text) {
-            const body = extractSubtitleText(text, ext);
-            const counts = analyzeSubtitleWords(body);
-            const info = document.getElementById('movieFileInfo');
-            if (!counts.size) {
-                info.innerHTML = '<span style="color:var(--error);">לא נמצאו מילים בקובץ. ודא שזה קובץ כתוביות באנגלית (srt / vtt / ass / txt).</span>';
-                document.getElementById('movieSummaryCard').style.display = 'none';
-                return;
-            }
-            movieParsed = { fileName: fileName, ext: ext, counts: counts };
-            info.innerText = 'נטען: ' + fileName;
-            const base = fileName.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ').trim();
-            document.getElementById('movieSourceName').value = base || 'סרט';
+        async function finishTextParsing(sourceName, text, loadedMessage) {
+            // Parts of web and mail addresses are not words
+            const counts = analyzeSubtitleWords(text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ').replace(/[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+/g, ' '));
+            if (!counts.size) { showTextError('לא נמצאו מילים באנגלית בטקסט.'); return; }
+            const loadId = textLoadId;
+            if (db.baseWordsOnly !== false) await loadLemmas();
+            if (loadId !== textLoadId) return;
+            movieParsed = { counts: counts };
+            showTextInfo(loadedMessage);
+            document.getElementById('movieSourceName').value = sourceName || 'טקסט';
             document.getElementById('movieResultCard').style.display = 'none';
             document.getElementById('movieProgressCard').style.display = 'none';
             document.getElementById('movieMinCount').value = 1;
@@ -2333,15 +2927,36 @@
             const skipStop = document.getElementById('movieSkipStopwords').checked;
             const dictByEn = new Map(db.words.map(w => [normalizeEn(w.en), w]));
             const knownSet = new Set((db.known || []).map(k => normalizeEn(k.en)));
-            const out = { minCount: minCount, skipNames: skipNames, skipStop: skipStop, newWords: [], existing: [], known: 0, names: 0, rare: 0, stop: 0, total: movieParsed.counts.size };
+            const merge = db.baseWordsOnly !== false && !!lemmas;
+            const toBase = w => merge ? textBaseWord(w) : w;
+            const out = { minCount: minCount, skipNames: skipNames, skipStop: skipStop, newWords: [], existing: [], known: 0, names: 0, rare: 0, stop: 0, total: 0, merged: 0 };
+            // Base word -> its forms in the text. Without merging, every form is its own base word.
+            const groups = new Map();
             movieParsed.counts.forEach((rec, w) => {
-                const ex = dictByEn.get(w);
-                if (ex) { out.existing.push(ex); return; }
-                if (skipStop && STOPWORDS.has(w)) { out.stop++; return; }
-                if (knownSet.has(w)) { out.known++; return; }
-                if (skipNames && rec.lower === 0) { out.names++; return; }
-                if (rec.count < minCount) { out.rare++; return; }
-                out.newWords.push({ en: w, count: rec.count });
+                const base = toBase(w);
+                if (skipStop && (STOPWORDS.has(w) || FUNCTION_BASES.has(base)) && !dictByEn.has(w)) { out.stop++; return; }
+                const g = groups.get(base) || { count: 0, lower: 0, forms: [] };
+                g.count += rec.count;
+                g.lower += rec.lower;
+                g.forms.push(w);
+                groups.set(base, g);
+            });
+            out.total = out.stop + groups.size;
+            out.merged = movieParsed.counts.size - out.total;
+            // Saved words by base form, so that a saved "went" also covers "goes" in the text
+            const dictByBase = new Map(), knownBases = new Set();
+            if (merge) {
+                dictByEn.forEach((w, en) => { if (!dictByBase.has(toBase(en))) dictByBase.set(toBase(en), w); });
+                knownSet.forEach(en => knownBases.add(toBase(en)));
+            }
+            groups.forEach((g, base) => {
+                const saved = new Set([base, ...g.forms].map(f => dictByEn.get(f)).filter(Boolean));
+                if (!saved.size && dictByBase.has(base)) saved.add(dictByBase.get(base));
+                if (saved.size) { out.existing.push(...saved); return; }
+                if (knownSet.has(base) || knownBases.has(base)) { out.known++; return; }
+                if (skipNames && g.lower === 0) { out.names++; return; }
+                if (g.count < minCount) { out.rare++; return; }
+                out.newWords.push({ en: base, count: g.count });
             });
             out.newWords.sort((a, b) => b.count - a.count || a.en.localeCompare(b.en));
             return out;
@@ -2351,14 +2966,16 @@
             const c = movieCandidates();
             if (!c) return;
             document.getElementById('movieStats').innerHTML =
-                'מילים שונות בקובץ: <strong>' + c.total + '</strong><br>' +
+                'מילים שונות בטקסט: <strong>' + c.total + '</strong><br>' +
+                (c.merged ? 'הטיות שאוחדו למילת הבסיס: <strong>' + c.merged + '</strong><br>' : '') +
+                (db.baseWordsOnly !== false && !lemmas ? '<span style="color:var(--warning);">רשימת ההטיות לא נטענה, ולכן כל צורה מופיעה בנפרד. בדוק את החיבור לאינטרנט וטען את הטקסט שוב.</span><br>' : '') +
                 'חדשות לתרגום: <strong>' + c.newWords.length + '</strong><br>' +
                 'כבר במילון, ייכנסו למקור כמו שהן: <strong>' + c.existing.length + '</strong><br>' +
                 'ברשימת המילים שאני מכיר, ידולגו: <strong>' + c.known + '</strong><br>' +
                 'מילות תפקוד נפוצות, ידולגו: <strong>' + c.stop + '</strong><br>' +
                 'שמות פרטיים, ידולגו: <strong>' + c.names + '</strong><br>' +
                 'מתחת לסף ההופעות: <strong>' + c.rare + '</strong>' +
-                (c.newWords.length > (db.movieWordLimit || 50) ? '<br><span style="color:var(--warning);">יש ' + c.newWords.length + ' מילים חדשות והמכסה היא ' + (db.movieWordLimit || 50) + '. ייווצרו ' + (db.movieWordLimit || 50) + ' הראשונות לפי שכיחות, והרצה חוזרת של הקובץ תמשיך מהשאר. אפשר לשנות את המכסה <a href="#" onclick="goToSettings(); return false;" style="color:var(--primary);">בהגדרות</a>.</span>' : '') +
+                (c.newWords.length > (db.movieWordLimit || 50) ? '<br><span style="color:var(--warning);">יש ' + c.newWords.length + ' מילים חדשות והמכסה היא ' + (db.movieWordLimit || 50) + '. ייווצרו ' + (db.movieWordLimit || 50) + ' הראשונות לפי שכיחות, והרצה חוזרת של הטקסט תמשיך מהשאר. אפשר לשנות את המכסה <a href="#" onclick="goToSettings(); return false;" style="color:var(--primary);">בהגדרות</a>.</span>' : '') +
                 (c.newWords.length > 40 ? '<br><span style="color:#888;">תרגום ' + Math.min(c.newWords.length, db.movieWordLimit || 50) + ' מילים: החלק הראשון מהיר, והשלמת התרגום השני יכולה לקחת ' + Math.max(1, Math.round(Math.min(c.newWords.length, db.movieWordLimit || 50) * 0.2 / 60)) + ' דקות בערך. אפשר לעצור באמצע ולשמור מה שתורגם.</span>' : '');
             const preview = document.getElementById('moviePreview');
             if (!c.newWords.length) {
@@ -2370,6 +2987,7 @@
         }
 
         function resetMovieFlow() {
+            textLoadId++;
             movieParsed = null;
             movieCancel = false;
             movieRunId++;
@@ -2435,8 +3053,8 @@
         async function createMovieDictionary() {
             const c = movieCandidates();
             if (!c) return;
-            if (!c.newWords.length) { alert('אין מילים חדשות להוסיף מהקובץ הזה.'); return; }
-            const name = (document.getElementById('movieSourceName').value || 'סרט').trim();
+            if (!c.newWords.length) { alert('אין מילים חדשות להוסיף מהטקסט הזה.'); return; }
+            const name = (document.getElementById('movieSourceName').value || 'טקסט').trim();
             document.getElementById('movieSummaryCard').style.display = 'none';
             document.getElementById('movieResultCard').style.display = 'none';
             document.getElementById('movieProgressCard').style.display = 'block';
@@ -2528,7 +3146,8 @@
                 newIds.push(id);
             });
             const allIds = c.existing.map(w => w.id).concat(newIds);
-            const catName = name || 'סרט';
+            const catName = name || 'טקסט';
+            const catLabel = catName.replace(/&/g, '&amp;').replace(/</g, '&lt;');
             const existingCat = db.categories.find(x => x.name === catName);
             if (existingCat) {
                 existingCat.wordIds = Array.from(new Set(existingCat.wordIds.concat(allIds)));
@@ -2548,12 +3167,12 @@
             const rc = document.getElementById('movieResultCard');
             let msg;
             if (existingCat) {
-                msg = 'נוספו <strong>' + newIds.length + '</strong> מילים למקור הקיים <strong>' + catName + '</strong>, שעכשיו יש בו ' + db.categories[movieLastCatIndex].wordIds.length + ' מילים.';
+                msg = 'נוספו <strong>' + newIds.length + '</strong> מילים למקור הקיים <strong>' + catLabel + '</strong>, שעכשיו יש בו ' + db.categories[movieLastCatIndex].wordIds.length + ' מילים.';
             } else {
-                msg = 'נוצר מקור <strong>' + catName + '</strong> עם <strong>' + allIds.length + '</strong> מילים: ' + newIds.length + ' מילים חדשות ו-' + c.existing.length + ' מילים שהיו כבר במילון.';
+                msg = 'נוצר מקור <strong>' + catLabel + '</strong> עם <strong>' + allIds.length + '</strong> מילים: ' + newIds.length + ' מילים חדשות ו-' + c.existing.length + ' מילים שהיו כבר במילון.';
             }
             if (untranslated) msg += '<br><span style="color:var(--warning);">' + untranslated + ' מילים לא קיבלו תרגום — אפשר להשלים אותן בעריכה במילון.</span>';
-            if (remaining) msg += '<br><span style="color:var(--warning);">נשארו ' + remaining + ' מילים חדשות שלא נכנסו (המכסה היא ' + cap + '). הרצה חוזרת של אותו קובץ תמשיך מהן, ואפשר גם להעלות את המכסה בהגדרות.</span>';
+            if (remaining) msg += '<br><span style="color:var(--warning);">נשארו ' + remaining + ' מילים חדשות שלא נכנסו (המכסה היא ' + cap + '). הרצה חוזרת של אותו טקסט תמשיך מהן, ואפשר גם להעלות את המכסה בהגדרות.</span>';
             document.getElementById('movieResultText').innerHTML = msg;
             rc.style.display = 'block';
         }
