@@ -459,10 +459,10 @@
     <div id="importModal" class="modal">
         <div class="modal-content" style="text-align:center; padding:25px; display:block;">
             <h3 style="margin-top:0;">בחירת סוג ייבוא</h3>
-            <p>נמצא קובץ גיבוי. כיצד תרצה לטעון אותו?</p>
+            <p id="importText"></p>
             <div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;">
                 <button onclick="executeImport('merge')" style="background:var(--primary);">➕ מיזוג (הוספה לקיים)</button>
-                <button onclick="executeImport('replace')" style="background:var(--error);">⚠️ החלפה (מחיקת הקיים)</button>
+                <button id="importReplace" onclick="executeImport('replace')" style="background:var(--error);">⚠️ החלפה (מחיקת הקיים)</button>
                 <button onclick="closeImportModal()" style="background:var(--border); color:var(--text);">ביטול</button>
             </div>
         </div>
@@ -2144,23 +2144,21 @@
         
         function importDictionary(e) {
             const reader = new FileReader();
-            reader.onload = (ev) => { try { tempImportData = JSON.parse(ev.target.result); if (!tempImportData || !Array.isArray(tempImportData.words)) throw new Error(); delete tempImportData._sync; openModalEl('importModal'); } catch(err) { alert("קובץ לא תקין"); } };
+            reader.onload = (ev) => { try { tempImportData = JSON.parse(ev.target.result); if (!tempImportData || !Array.isArray(tempImportData.words)) throw new Error(); delete tempImportData._sync; openImportModal(); } catch(err) { alert("קובץ לא תקין"); } };
             if (e.target.files.length > 0) reader.readAsText(e.target.files[0]);
             e.target.value = '';
         }
 
-        // How many words a backup lacks to replace the dictionary without taking it below the minimum
-        function missingWords(data) { return Math.max(0, Math.min(MIN_WORDS, db.words.length) - wordsByKey(data.words).size); }
+        // A backup with fewer than MIN_WORDS different words can only be merged
+        function canReplaceWith(data) { return wordsByKey(data.words).size >= MIN_WORDS; }
 
-        // Fill a short backup with sample words, using ones it lists as known only if there is no other choice
-        function addMissingSamples(data, count) {
-            const has = wordsByKey(data.words), known = wordsByKey(data.known);
-            const ids = new Set(data.words.map(w => w.id));
-            const extra = sampleWords().filter(w => !has.has(w.en)).sort((a, b) => known.has(a.en) - known.has(b.en)).slice(0, count);
-            extra.forEach(w => { while (ids.has(w.id)) w.id++; ids.add(w.id); });
-            const added = new Set(extra.map(w => w.en));
-            data.words = data.words.concat(extra);
-            data.known = (data.known || []).filter(k => !added.has(normalizeEn(k.en)));
+        function openImportModal() {
+            const count = wordsByKey(tempImportData.words).size, canReplace = canReplaceWith(tempImportData);
+            document.getElementById('importText').textContent = canReplace
+                ? 'נמצא קובץ גיבוי. כיצד תרצה לטעון אותו?'
+                : (count === 1 ? 'בקובץ יש מילה אחת בלבד' : 'בקובץ יש ' + count + ' מילים בלבד') + ', ולכן אפשר רק למזג אותו עם המילון הקיים. החלפה אפשרית מקובץ שיש בו לפחות ' + MIN_WORDS + ' מילים.';
+            document.getElementById('importReplace').style.display = canReplace ? '' : 'none';
+            openModalEl('importModal');
         }
 
         async function executeImport(type) {
@@ -2168,10 +2166,9 @@
             if (!data) return;
             data.words.forEach(w => { delete w.sample; }); // Words the user imports are theirs
             if (type === 'replace') {
-                const missing = missingWords(data);
-                if (!confirm("מחיקת הקיים והחלפה?" + (missing ? " בגיבוי יש פחות מ-" + MIN_WORDS + " מילים, ולכן יתווספו אליו " + missing + " מילים לדוגמה." : ""))) return;
+                if (!canReplaceWith(data)) return;
+                if (!confirm("מחיקת הקיים והחלפה?")) return;
                 if (!await readyToReplace()) return;
-                addMissingSamples(data, missingWords(data));
                 db = { ...DB_DEFAULTS, ...data, words: data.words, categories: data.categories || [], known: data.known || [], history: data.history || [] };
                 await saveAndReload();
             } else if (type === 'merge') {
