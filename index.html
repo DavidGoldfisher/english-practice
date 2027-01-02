@@ -527,7 +527,7 @@
 
         const DB_KEY = 'EnglishApp_V8_Pro';
         const GUEST_KEY = 'EnglishApp_Guest';
-        const DB_DEFAULTS = { theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, baseWordsOnly: true, recPercent: 85, recMinAsked: 8 };
+        const DB_DEFAULTS = { theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 10, movieWordLimit: 50, baseWordsOnly: true, recPercent: 85, recMinAsked: 8 };
         const MIN_WORDS = 20; // The main dictionary cannot be taken below this
 
         // What a new user starts with: MIN_WORDS words in two categories
@@ -546,7 +546,7 @@
         // Comparing against it tells "deleted here" apart from "added elsewhere".
         // It is stored in the same localStorage entry as the data, so the two always match.
         let syncBase = null;
-        let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 3, movieWordLimit: 50, baseWordsOnly: true, recPercent: 85, recMinAsked: 8, history: [] };
+        let db = { words: [], categories: [], known: [], theme: 'light', sortOrder: 'abc', autoAdvance: true, autoSpeak: true, showSpeaker: true, newWordLimit: 10, movieWordLimit: 50, baseWordsOnly: true, recPercent: 85, recMinAsked: 8, history: [] };
         let storageAvailable = true;
 
         try {
@@ -1123,7 +1123,7 @@
             document.getElementById('autoAdvanceToggle').checked = db.autoAdvance !== false;
             document.getElementById('autoSpeakToggle').checked = db.autoSpeak !== false;
             document.getElementById('showSpeakerToggle').checked = db.showSpeaker !== false;
-            document.getElementById('newWordLimitInput').value = db.newWordLimit || 3;
+            document.getElementById('newWordLimitInput').value = db.newWordLimit || DB_DEFAULTS.newWordLimit;
             document.getElementById('movieLimitInput').value = db.movieWordLimit || 50;
             document.getElementById('baseWordsToggle').checked = db.baseWordsOnly !== false;
             document.getElementById('recPercentInput').value = recPercent();
